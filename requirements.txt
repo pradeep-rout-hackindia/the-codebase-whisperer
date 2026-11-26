@@ -1,0 +1,5 @@
+openai
+python-dotenv
+numpy
+tree-sitter
+tree-sitter-python
