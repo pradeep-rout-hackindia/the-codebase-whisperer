@@ -22,7 +22,8 @@ Break the answer into short claims. For each claim that a source directly suppor
 give the source number and a quote of 1-3 consecutive lines copied exactly from it,
 without the line-number prefix. If a claim is your own inference, leave its evidence
 empty. Never invent files, functions or behaviour. If the sources do not answer the
-question, set found to false. Use 'missing' to say what could not be determined."""
+question, set found to false. Commits, issues and pull requests record history and
+proposals: say so, and never present them as how the current code behaves. Use 'missing' to say what could not be determined."""
 
 
 class Evidence(BaseModel):
@@ -68,8 +69,11 @@ def check(claim, sources):
         found = locate(e.quote, chunk)
         if found:
             first, last = found
-            citation = {"label": f"{chunk['path']}:{first}-{last}",
-                        "link": f"{chunk['base']}#L{first}-L{last}"}
+            if "url" in chunk:  # commit or issue: link to the page itself
+                citation = {"label": chunk["path"], "link": chunk["url"]}
+            else:
+                citation = {"label": f"{chunk['path']}:{first}-{last}",
+                            "link": f"{chunk['base']}#L{first}-L{last}"}
             if citation not in citations:
                 citations.append(citation)
     return {"text": claim.text, "verified": bool(citations), "citations": citations}
@@ -86,7 +90,7 @@ def format_sources(sources):
 
 def ask(repo, question, language="English", client=None):
     client = client or OpenAI()
-    sources = search(repo, question, k=10, client=client, expand=6)
+    sources = search(repo, question, k=10, client=client, expand=6, history=4)
     response = client.responses.parse(
         model=os.getenv("ANSWER_MODEL", DEFAULT_MODEL),
         instructions=f"{INSTRUCTIONS}\nWrite claims and 'missing' in {language}. "

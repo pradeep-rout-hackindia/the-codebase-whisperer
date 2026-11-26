@@ -69,7 +69,11 @@ The search is hybrid: vector search is good at finding related ideas, while keyw
 | `ingest.py` | Clones or fast-forwards a repository, collects supported files, creates embeddings for new or changed chunks, and saves the index. |
 | `search.py` | Loads an index, performs vector, keyword, or hybrid search, and creates GitHub links pinned to the indexed commit. |
 | `answer.py` | Requests a structured answer, checks quotes against retrieved chunks, and marks claims verified or assumptions. |
-| `app.py` | Runs the Streamlit chat interface. |
+| `app.py` | Runs the Streamlit chat interface and displays any saved recent-change summaries. |
+| `history.py` | Turns recent Git commits and GitHub issues and pull requests into searchable history records. |
+| `sync.py` | Checks indexed repositories for updates and writes an AI summary when new commits arrive. |
+| `evaluate.py` | Scores retrieval against a fixed question set and can optionally check generated answers. |
+| `eval_click.jsonl` | Click evaluation cases: questions, expected source locations, and questions with no expected source. |
 | `repos/` | Local Git checkouts downloaded by `ingest.py`. |
 | `data/` | Saved chunks, embedding vectors, and metadata for each indexed repository. |
 | `.env` | Local API key configuration. Keep your real key private; do not commit it. |
@@ -154,10 +158,10 @@ The repository name is the folder name under `data/`, not the GitHub URL. Search
 ### In the web app
 
 ```bash
-streamlit run app.py
+python -m streamlit run app.py --server.address localhost
 ```
 
-Open the local address Streamlit prints in the terminal. Pick an indexed repository from the sidebar, choose the answer language, and type a question. The repository selector is populated from indexes already present under `data/`; ingest a repository before expecting it to appear.
+Open the local address Streamlit prints in the terminal. Pick an indexed repository from the sidebar, choose the answer language, and type a question. The repository selector is populated from indexes already present under `data/`; ingest a repository before expecting it to appear. If a sync has saved a change summary, the page also shows it under **Recent changes**.
 
 ## A concrete example
 
@@ -181,15 +185,81 @@ The `search()` function can run three modes, which can help when investigating s
 
 For example, to compare modes from Python, call `search("pallets__click", question, mode="keyword")`. The command-line shortcut uses hybrid search.
 
+## Step 4: Measure search accuracy
+
+The project includes `eval_click.jsonl`, a small reference set for Click. It contains 37 questions: 32 with expected code locations and 5 intended to be unanswerable from the indexed code. Expected locations are recorded as file and symbol names. This gives the evaluator a known target to compare with search results.
+
+Run the search evaluation:
+
+```bash
+python evaluate.py pallets__click
+```
+
+This compares five configurations: keyword search, embeddings only, hybrid search, hybrid with more results, and hybrid with function-call expansion. It writes `eval_report.md` with the scores and questions missed by the last configuration. It also checks that the expected code is present in the index before scoring.
+
+The measures mean:
+
+| Measure | Plain meaning |
+| --- | --- |
+| Hit@5 / Hit@10 | Fraction of answerable questions where an expected file and symbol appears in the first 5 / 10 results. |
+| MRR@10 | Rewards results that appear near the top. A score of 1.0 means every expected result ranked first. |
+| Found anywhere | Fraction of questions where the expected code appeared in all results returned by that configuration. |
+
+The checked-in `eval_report.md` is a search baseline for Click at commit `08b803cf32`. In that run, keyword search scored 56% Hit@5, 66% Hit@10, and 0.38 MRR@10; embeddings only scored 62%, 72%, and 0.37; hybrid scored 53%, 78%, and 0.37. Hybrid with 16 results and hybrid plus call expansion each found 84% of expected targets somewhere in their results. These are one dataset's measurements, not a guarantee about other repositories or questions. Re-run the evaluator after changing the index or search code and report the new commit and table.
+
+To additionally sample generated answers, including the five unanswerable questions, run:
+
+```bash
+python evaluate.py pallets__click --answers
+```
+
+This makes additional model calls and writes detailed responses to `eval_answers.json`; the report adds the answer checks. The script tests 11 sampled answerable questions plus all 5 unanswerable questions (16 answer-generation calls). Its summary reports whether answers cited an expected file, how many claims had a quote verified in the retrieved text, and how many unanswerable questions were refused. These checks are useful signals, not a full human review of correctness. Review several cases in `eval_click.jsonl` and inspect the cited source: an expected function is a deliberately strict target, so an explanation supported only by a documentation page can count as a retrieval miss.
+
+Avoid tuning search to the individual questions in this small set; that would make the score less useful as a measure of general performance. Treat the five no-answer cases as a check that the system can admit when it lacks evidence, not proof that it will refuse every unsupported question.
+
+## Step 5: Search repository history and sync updates
+
+The index can also include recent Git commits and GitHub issues and pull requests. History is kept separate from code and documentation ranking. When a question asks about history, search can add history results alongside the code results, so commit records do not push relevant code out of the code ranking. Commit sources link to GitHub commits; issue and pull-request sources link to their GitHub pages. Issue comments are not indexed.
+
+Rebuild the repository index to collect its current code and history:
+
+```bash
+python ingest.py https://github.com/pallets/click
+```
+
+For a one-time update of every repository already indexed:
+
+```bash
+python sync.py --once
+```
+
+To keep checking every 10 minutes while the process runs, use:
+
+```bash
+python sync.py
+```
+
+Stop the repeating process with Ctrl+C. When sync detects new commits, it asks the model for a short summary and stores it in that repository's `data/<owner>__<repository>/changes.md`. The app displays saved summaries under **Recent changes**. If there are no new commits, no new summary is created. If an issue fetch hits a GitHub API error or rate limit, ingestion keeps previously indexed issues if it has them. For public repository rate limits, a read-only GitHub token can be added to `.env` as `GITHUB_TOKEN=your_token`.
+
+Try these questions in the app or with `answer.py`:
+
+```bash
+python answer.py pallets__click "What are the latest changes?"
+python answer.py pallets__click "What issues have been reported about the progress bar?"
+python answer.py pallets__click "How does Click parse command-line options?"
+```
+
+The history implementation has been exercised against real commit history. Issue retrieval and change summaries still need confirmation in your environment; check the citations and summary against GitHub before relying on them. No comments on issues are included.
+
 ## Current boundaries
 
-- Python receives function and class aware chunking. Other supported file types use headings or text windows rather than language-specific syntax parsing.
-- Repository updates happen when you run `ingest.py`; there is no automatic background sync.
-- GitHub Actions, issue and commit history retrieval, and automated change summaries are not implemented in this workflow.
-- Multiple repositories are supported by storing a separate index for each, but each repository and language combination should be tested for answer quality.
-- There is no accuracy test set yet. Build one by writing questions whose answers you can verify in the source, then check whether search retrieves the right chunks and citations.
-- Citation validation proves that a quote appears in a retrieved chunk. It does not independently prove the answer's interpretation, completeness, or correctness.
-- The model names are configured in `ingest.py` and `answer.py`; availability can depend on your OpenAI account and API access.
+- Python gets function and class aware chunking. Other supported file types use headings or bounded text windows, not a language-specific parser.
+- Sync runs only while `sync.py` is running, or when you manually rerun ingestion. It is not a hosted background service.
+- History currently covers up to 300 non-merge commits and up to 300 recently updated issues and pull requests combined. Issue comments are not indexed.
+- The Click accuracy set is small and specific to Click. Its scores do not predict performance on every repository or language.
+- Citation validation proves that a quote appears in retrieved text. It does not independently prove that the explanation is correct or complete.
+- GitHub Actions and creating issues or pull requests through MCP are not part of this project implementation.
+- The model names are configured in `ingest.py`, `answer.py`, and `sync.py`; availability depends on your OpenAI API access.
 
 ## Common problems
 
@@ -211,5 +281,12 @@ python ingest.py https://github.com/pallets/click --dry-run
 python ingest.py https://github.com/pallets/click
 python search.py pallets__click "How does Click parse command-line options?"
 python answer.py pallets__click "How does Click parse command-line options?"
-streamlit run app.py
+python evaluate.py pallets__click
+python sync.py --once
+python -m streamlit run app.py --server.address localhost
 ```
+
+
+
+
+

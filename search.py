@@ -66,41 +66,67 @@ def load_index(repo):
     return chunks, np.load(folder / "vectors.npy"), meta
 
 
-def search(repo, question, k=5, client=None, mode="hybrid", expand=0):
-    """mode is 'hybrid', 'vector' or 'keyword', so their accuracy can be compared."""
+HISTORY = ("commit", "issue", "pull request")
+
+
+def search(repo, question, k=5, client=None, mode="hybrid", expand=0, history=0):
+    """mode is 'hybrid', 'vector' or 'keyword', so their accuracy can be compared.
+    Code and docs are ranked on their own; 'history' adds that many commits and issues."""
     chunks, vectors, meta = load_index(repo)
-    rankings = []
+    query = None
     if mode in ("hybrid", "vector"):
         client = client or OpenAI()
         query = np.array(client.embeddings.create(model=MODEL, input=question).data[0].embedding)
-        scores = vectors @ query / (np.linalg.norm(vectors, axis=1) * np.linalg.norm(query))
-        rankings.append(np.argsort(-scores)[:50])
+
+    code = [i for i, c in enumerate(chunks) if c["kind"] not in HISTORY]
+    picked = rank(chunks, vectors, code, question, query, mode)[:k]
+    if expand:
+        picked += called_functions(chunks, picked, expand)
+    if history:
+        past = [i for i, c in enumerate(chunks) if c["kind"] in HISTORY]
+        if re.search(r"\b(recent|recently|latest|newest|last)\b", question.lower()):
+            picked += [i for i in past if chunks[i]["kind"] == "commit"][:history]
+        found = rank(chunks, vectors, past, question, query, mode)
+        picked += [i for i in found if i not in picked][:history]
+
+    results = []
+    for i in picked:
+        c = chunks[i]
+        if "url" in c:
+            base = link = c["url"]
+        else:
+            base = f"{meta['url']}/blob/{meta['commit']}/{c['path']}"
+            link = f"{base}#L{c['start']}-L{c['end']}"
+        results.append({**c, "base": base, "link": link})
+    return results
+
+
+def rank(chunks, vectors, pool, question, query, mode):
+    """Order the chunks in 'pool' by relevance and return their positions."""
+    if not pool:
+        return []
+    rankings = []
+    if mode in ("hybrid", "vector"):
+        rows = vectors[pool]
+        scores = rows @ query / (np.linalg.norm(rows, axis=1) * np.linalg.norm(query))
+        rankings.append([pool[j] for j in np.argsort(-scores)[:50]])
     if mode in ("hybrid", "keyword"):
         documents = [tokenize(f"{c['path']} {c['symbol']} {c['symbol']} {c['text']}")
-                     for c in chunks]
+                     for c in (chunks[i] for i in pool)]
         scores = bm25(documents, tokenize(question))
-        rankings.append([i for i in np.argsort(-scores)[:50] if scores[i] > 0])
+        rankings.append([pool[j] for j in np.argsort(-scores)[:50] if scores[j] > 0])
 
     # Reciprocal rank fusion: a chunk ranked high in either list rises to the top.
     fused = Counter()
     for ranking in rankings:
-        for rank, i in enumerate(ranking):
-            fused[int(i)] += 1 / (60 + rank)
+        for position, i in enumerate(ranking):
+            fused[int(i)] += 1 / (60 + position)
     if "test" not in question.lower():
         for i in fused:
             if chunks[i]["path"].startswith("tests/"):
                 fused[i] *= 0.5
 
-    picked = [i for i, _ in fused.most_common(k)]
-    if expand:
-        picked += called_functions(chunks, picked, expand)
-
-    results = []
-    for i in picked:
-        c = chunks[i]
-        link = f"{meta['url']}/blob/{meta['commit']}/{c['path']}"
-        results.append({**c, "base": link, "link": f"{link}#L{c['start']}-L{c['end']}"})
-    return results
+    return [i for i, _ in fused.most_common()]
 
 
 def called_functions(chunks, picked, limit):

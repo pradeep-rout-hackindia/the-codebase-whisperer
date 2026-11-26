@@ -20,6 +20,11 @@ language = st.sidebar.selectbox("Answer language", ["English", "Hindi", "Tamil",
 st.sidebar.caption("✅ Verified: the quoted code exists at the cited lines.\n\n"
                    "⚠️ Assumption: no matching quote was found.\n\n"
                    "Each question is answered on its own.")
+changes = Path("data") / repo / "changes.md"
+if changes.exists():
+    with st.expander("Recent changes"):
+        st.markdown(changes.read_text(encoding="utf-8"))
+
 history = st.session_state.setdefault("history", {}).setdefault(repo, [])
 
 

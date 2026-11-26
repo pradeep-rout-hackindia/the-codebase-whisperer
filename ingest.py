@@ -14,6 +14,7 @@ from dotenv import load_dotenv
 from openai import OpenAI
 
 from chunker import chunk_file
+from history import commit_chunks, issue_chunks
 
 MODEL = "text-embedding-3-small"
 PRICE_PER_MILLION = 0.02
@@ -24,7 +25,8 @@ BATCH = 40
 
 def git(*args, cwd=None):
     result = subprocess.run(["git", *args], cwd=cwd, check=True,
-                            capture_output=True, text=True, encoding="utf-8")
+                            capture_output=True, text=True, encoding="utf-8",
+                            errors="replace")
     return result.stdout
 
 
@@ -58,6 +60,19 @@ def collect_chunks(folder):
     return chunks
 
 
+def collect_history(folder, repo_url, out):
+    chunks = commit_chunks(git, folder, repo_url)
+    try:
+        chunks += issue_chunks(repo_url)
+    except OSError as error:
+        print(f"Issues not refreshed ({error}). Keeping the previous ones.")
+        if (out / "chunks.jsonl").exists():
+            with open(out / "chunks.jsonl", encoding="utf-8") as f:
+                old = [json.loads(line) for line in f]
+            chunks += [c for c in old if c["kind"] in ("issue", "pull request")]
+    return chunks
+
+
 def embed_input(chunk):
     return f"File: {chunk['path']}\nSymbol: {chunk['symbol']}\n\n{chunk['text']}"
 
@@ -77,15 +92,21 @@ def build_index(url, client=None, dry_run=False):
     chunks = collect_chunks(folder)
     if not chunks:
         raise SystemExit("No supported files found in this repository.")
+    out = Path("data") / repo_name(url)
+    repo_url = url.rstrip("/").removesuffix(".git")
+    history = collect_history(folder, repo_url, out)
+    print(f"History  : {sum(c['kind'] == 'commit' for c in history)} commits, "
+          f"{sum(c['kind'] != 'commit' for c in history)} issues and pull requests")
+    files = len({c["path"] for c in chunks})
+    chunks += history
     for c in chunks:
         c["hash"] = hashlib.sha256(embed_input(c).encode()).hexdigest()
 
-    out = Path("data") / repo_name(url)
     cache = load_cache(out)
     new = [c for c in chunks if c["hash"] not in cache]
     estimate = sum(len(embed_input(c)) for c in new) / 4  # roughly 4 characters per token
     print(f"Commit   : {commit[:10]}")
-    print(f"Files    : {len({c['path'] for c in chunks})}")
+    print(f"Files    : {files}")
     print(f"Chunks   : {len(chunks)} ({len(new)} need embedding)")
     print(f"Est. cost: ${estimate / 1e6 * PRICE_PER_MILLION:.4f}")
     if dry_run:
@@ -105,7 +126,7 @@ def build_index(url, client=None, dry_run=False):
     with open(out / "chunks.jsonl", "w", encoding="utf-8") as f:
         for c in chunks:
             f.write(json.dumps(c) + "\n")
-    meta = {"url": url.rstrip("/").removesuffix(".git"), "commit": commit}
+    meta = {"url": repo_url, "commit": commit}
     (out / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
     print(f"Index saved to {out}")
 

@@ -1,0 +1,37 @@
+{"question": "How can I print a message to the terminal in a way that works across platforms?", "expected": ["src/click/utils.py::echo"]}
+{"question": "How do I add colours and bold formatting to terminal text?", "expected": ["src/click/termui.py::style", "src/click/termui.py::secho"]}
+{"question": "How can I ask the user a yes or no question before continuing?", "expected": ["src/click/termui.py::confirm"]}
+{"question": "How do I show progress while looping over many items?", "expected": ["src/click/termui.py::progressbar", "src/click/_termui_impl.py::ProgressBar"]}
+{"question": "Where should my application store its config files on each operating system?", "expected": ["src/click/utils.py::get_app_dir"]}
+{"question": "How is long text displayed one screen at a time?", "expected": ["src/click/termui.py::echo_via_pager", "src/click/_termui_impl.py::get_pager_file"]}
+{"question": "How can a program read a single keypress without waiting for Enter?", "expected": ["src/click/termui.py::getchar"]}
+{"question": "What is the top-level entry point that runs a command as an application and exits?", "expected": ["src/click/core.py::Command.main"]}
+{"question": "Where are the command line arguments turned into a new context before the callback runs?", "expected": ["src/click/core.py::Command.make_context"]}
+{"question": "How does a group run the chosen subcommand, including chained commands?", "expected": ["src/click/core.py::Group.invoke"]}
+{"question": "How is a subcommand name looked up from the arguments, and what happens if it is unknown?", "expected": ["src/click/core.py::Group.resolve_command"]}
+{"question": "How do I attach an existing command to a group?", "expected": ["src/click/core.py::Group.add_command"]}
+{"question": "How can one command call another and pass along its own parameters?", "expected": ["src/click/core.py::Context.forward", "src/click/core.py::Context.invoke"]}
+{"question": "How can I register cleanup work that runs when the context is torn down?", "expected": ["src/click/core.py::Context.call_on_close"]}
+{"question": "In what order are command line input, environment variables and defaults consulted for a parameter value?", "expected": ["src/click/core.py::Parameter.consume_value"]}
+{"question": "Where is a raw value converted and validated against the parameter type?", "expected": ["src/click/core.py::Parameter.type_cast_value", "src/click/core.py::Parameter.process_value"]}
+{"question": "How does an option keep prompting the user until the value is valid?", "expected": ["src/click/core.py::Option.prompt_for_value"]}
+{"question": "How is the help text line for a single option built, including its default and environment variable?", "expected": ["src/click/core.py::Option.get_help_record", "src/click/core.py::Option.get_help_extra"]}
+{"question": "How are two-column lists of options and descriptions laid out in help output?", "expected": ["src/click/formatting.py::HelpFormatter.write_dl"]}
+{"question": "How is help text wrapped to fit the terminal width while keeping paragraphs?", "expected": ["src/click/formatting.py::wrap_text", "src/click/formatting.py::HelpFormatter.write_text"]}
+{"question": "How is a parameter type guessed when only a default value is given?", "expected": ["src/click/types.py::convert_type"]}
+{"question": "How can I restrict a value to a fixed set of allowed strings?", "expected": ["src/click/types.py::Choice"]}
+{"question": "How do I check that a filesystem argument exists and is a directory?", "expected": ["src/click/types.py::Path"]}
+{"question": "How can I limit an integer option to a minimum and maximum?", "expected": ["src/click/types.py::IntRange"]}
+{"question": "How can code deep in the program get the active context without it being passed in?", "expected": ["src/click/globals.py::get_current_context"]}
+{"question": "How can a callback receive only the user object stored on the context?", "expected": ["src/click/decorators.py::pass_obj", "src/click/decorators.py::make_pass_decorator"]}
+{"question": "How is the --version flag implemented and how is the version detected?", "expected": ["src/click/decorators.py::version_option"]}
+{"question": "How do I test a command and capture its output and exit code?", "expected": ["src/click/testing.py::CliRunner.invoke"]}
+{"question": "How can tests run inside a temporary working directory?", "expected": ["src/click/testing.py::CliRunner.isolated_filesystem"]}
+{"question": "What happens when the user types a long option that does not exist?", "expected": ["src/click/parser.py::_OptionParser._match_long_opt", "src/click/exceptions.py::NoSuchOption"]}
+{"question": "How are positional arguments distributed when one of them accepts any number of values?", "expected": ["src/click/parser.py::_unpack_args"]}
+{"question": "How are tab completion requests from the shell handled?", "expected": ["src/click/shell_completion.py::shell_complete", "src/click/shell_completion.py::ShellComplete"]}
+{"question": "How does Click connect to a PostgreSQL database?", "expected": []}
+{"question": "How does Click send email notifications?", "expected": []}
+{"question": "Which OAuth providers does Click support for user login?", "expected": []}
+{"question": "How is the Kubernetes deployment of Click configured?", "expected": []}
+{"question": "What machine learning model does Click use to suggest commands?", "expected": []}
