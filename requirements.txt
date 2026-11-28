@@ -4,3 +4,5 @@ numpy
 tree-sitter
 tree-sitter-python
 streamlit
+mcp>=2
+httpx2
