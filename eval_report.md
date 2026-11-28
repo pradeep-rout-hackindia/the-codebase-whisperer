@@ -16,3 +16,10 @@ Commit `08b803cf32`, 32 search questions.
 - How is the help text line for a single option built, including its default and environment variable?
 - How do I test a command and capture its output and exit code?
 - How are tab completion requests from the shell handled?
+
+## Answers
+| Answer check | Result |
+|---|---|
+| Answers citing an expected file | 8/10 |
+| Claims with a verified quote | 60/60 |
+| Unanswerable questions refused | 5/5 |
