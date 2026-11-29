@@ -68,8 +68,12 @@ def load_index(repo):
 
 HISTORY = ("commit", "issue", "pull request")
 
+# How the two ranked lists are combined. Compare other values with: python tune.py
+TUNING = {"rrf": 60, "vector_weight": 1.0, "docs_weight": 1.0}
 
-def search(repo, question, k=5, client=None, mode="hybrid", expand=0, history=0):
+
+def search(repo, question, k=5, client=None, mode="hybrid", expand=0, history=0,
+           tuning=None):
     """mode is 'hybrid', 'vector' or 'keyword', so their accuracy can be compared.
     Code and docs are ranked on their own; 'history' adds that many commits and issues."""
     chunks, vectors, meta = load_index(repo)
@@ -79,14 +83,15 @@ def search(repo, question, k=5, client=None, mode="hybrid", expand=0, history=0)
         query = np.array(client.embeddings.create(model=MODEL, input=question).data[0].embedding)
 
     code = [i for i, c in enumerate(chunks) if c["kind"] not in HISTORY]
-    picked = rank(chunks, vectors, code, question, query, mode)[:k]
+    tuning = {**TUNING, **(tuning or {})}
+    picked = rank(chunks, vectors, code, question, query, mode, tuning)[:k]
     if expand:
         picked += called_functions(chunks, picked, expand)
     if history:
         past = [i for i, c in enumerate(chunks) if c["kind"] in HISTORY]
         if re.search(r"\b(recent|recently|latest|newest|last)\b", question.lower()):
             picked += [i for i in past if chunks[i]["kind"] == "commit"][:history]
-        found = rank(chunks, vectors, past, question, query, mode)
+        found = rank(chunks, vectors, past, question, query, mode, tuning)
         picked += [i for i in found if i not in picked][:history]
 
     results = []
@@ -101,26 +106,31 @@ def search(repo, question, k=5, client=None, mode="hybrid", expand=0, history=0)
     return results
 
 
-def rank(chunks, vectors, pool, question, query, mode):
+def rank(chunks, vectors, pool, question, query, mode, tuning):
     """Order the chunks in 'pool' by relevance and return their positions."""
     if not pool:
         return []
-    rankings = []
+    rankings, weights = [], []
     if mode in ("hybrid", "vector"):
         rows = vectors[pool]
         scores = rows @ query / (np.linalg.norm(rows, axis=1) * np.linalg.norm(query))
         rankings.append([pool[j] for j in np.argsort(-scores)[:50]])
+        weights.append(tuning["vector_weight"])
     if mode in ("hybrid", "keyword"):
         documents = [tokenize(f"{c['path']} {c['symbol']} {c['symbol']} {c['text']}")
                      for c in (chunks[i] for i in pool)]
         scores = bm25(documents, tokenize(question))
         rankings.append([pool[j] for j in np.argsort(-scores)[:50] if scores[j] > 0])
+        weights.append(1.0)
 
     # Reciprocal rank fusion: a chunk ranked high in either list rises to the top.
     fused = Counter()
-    for ranking in rankings:
+    for ranking, weight in zip(rankings, weights):
         for position, i in enumerate(ranking):
-            fused[int(i)] += 1 / (60 + position)
+            fused[int(i)] += weight / (tuning["rrf"] + position)
+    for i in fused:
+        if chunks[i]["kind"] == "doc" or chunks[i]["path"].endswith((".md", ".rst")):
+            fused[i] *= tuning["docs_weight"]
     if "test" not in question.lower():
         for i in fused:
             if chunks[i]["path"].startswith("tests/"):
