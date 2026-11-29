@@ -14,6 +14,7 @@ from dotenv import load_dotenv
 from openai import OpenAI
 
 from ingest import build_index, git, repo_name
+from redact import redact
 
 INSTRUCTIONS = """Summarise these Git changes for a developer new to the project: what
 changed, which modules are affected and what to watch out for. Be brief and use only
@@ -28,7 +29,7 @@ def summarise(folder, old, new, client=None):
     client = client or OpenAI()
     return client.responses.create(
         model=os.getenv("SUMMARY_MODEL", "gpt-6-luna"),
-        instructions=INSTRUCTIONS, input=log[:30000]).output_text
+        instructions=INSTRUCTIONS, input=redact(log)[0][:30000]).output_text
 
 
 def sync_once(client=None):

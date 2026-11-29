@@ -6,7 +6,10 @@ Built for HackIndia, topic: *The Codebase Whisperer*.
 
 ## Features
 
-- **Code-aware retrieval:** Python is split by classes and functions, Markdown by headings, and other readable text into line blocks.
+- **Code-aware retrieval:** Python and Java are split by classes and functions or methods, Markdown by headings, and other readable text into line blocks.
+- **Parser registry:** each language has its own parser. If a parser raises an error on a file, that file is indexed as line blocks and ingestion continues.
+- **Secret redaction:** likely keys, tokens and passwords in indexed files and history are replaced before storage and AI calls. Line numbers stay the same.
+- **Safe index updates:** a failed or interrupted update leaves the last saved index usable.
 - **Hybrid search:** embeddings and BM25 keyword search, combined with reciprocal rank fusion. It also follows function calls within a Python file.
 - **Cited answers:** the model must quote its source. The code checks the quote and takes line numbers from the file.
 - **Verified or assumption:** claims without a matching quote are labelled as assumptions. The agent reports what it could not determine.
@@ -132,11 +135,21 @@ For pull requests, the target should be a fork of the indexed repository.
 | Workflow files | Changes under `.github/` are blocked |
 | Audit log | Tool results are written to `actions_log.jsonl` on your computer |
 
+## Tests
+
+```bash
+python -m unittest discover -s tests -t .
+```
+
+The tests cover the parsers, redaction, index saving, quote checking and action approval. They use stand-ins for OpenAI and GitHub, so they need no keys and cost nothing.
+
 ## Accuracy
+
+### Click (Python)
 
 Test set: [`eval_click.jsonl`](eval_click.jsonl), on [Click](https://github.com/pallets/click) at commit `08b803cf32`. It has 32 questions with an expected file and symbol, and 5 intended to be unanswerable.
 
-### Search, before and after ranking changes
+#### Search, before and after ranking changes
 
 The change gives documentation slightly less weight (`docs_weight` 0.6).
 
@@ -156,7 +169,7 @@ The setting was chosen on 16 questions and then checked on the other 16:
 
 With the final setting, embeddings alone scored higher than hybrid on Hit@5 (81% against 75%) and MRR@10 (0.64 against 0.60), and the same on Hit@10 (88%). Improving the hybrid combination is future work.
 
-### Answers
+#### Answers
 
 | Check | Result |
 |---|---|
@@ -166,13 +179,39 @@ With the final setting, embeddings alone scored higher than hybrid on Hit@5 (81%
 
 The fifth "unanswerable" question was a flaw in the test. It asked which machine learning model Click uses to suggest commands. The agent correctly answered that Click uses none, and that suggestions come from `difflib.get_close_matches`.
 
+### Spring Petclinic (Java)
+
+Test set: [`eval_petclinic.jsonl`](eval_petclinic.jsonl), on [Spring Petclinic](https://github.com/spring-projects/spring-petclinic) at commit `6b2ad3e46f`. It has 12 questions with an expected Java method, and 3 that the repository cannot answer.
+
+| Search, 12 questions | Hit@5 | Hit@10 | MRR@10 |
+|---|---|---|---|
+| Keyword only | 58% | 75% | 0.39 |
+| Embeddings only | 83% | 100% | 0.81 |
+| Hybrid | **92%** | **100%** | 0.53 |
+
+Hybrid search found the expected method in the top 5 for one more question than embeddings alone. Embeddings alone ranked it much higher on average (MRR@10 0.81 against 0.53). The ranking settings were not changed for this repository.
+
+| Answer check | Result |
+|---|---|
+| Answers citing an expected file | 4/4 |
+| Claims with a verified quote | 15/15 |
+| Unanswerable questions refused | 3/3 |
+
+Answers are tested on every third question, so only 4 of the 12. The questions were written after reading the target code, and one question changes a search score by about 8 points.
+
+```bash
+python ingest.py https://github.com/spring-projects/spring-petclinic
+python evaluate.py spring-projects__spring-petclinic --tests eval_petclinic.jsonl
+python evaluate.py spring-projects__spring-petclinic --tests eval_petclinic.jsonl --answers   # 7 model calls
+```
+
 ### Reading these numbers
 
 - A verified quote shows that the text exists at the cited lines, not that the explanation is correct.
 - Only code counts as a correct search result, so giving documentation less weight is likely to help this score partly for that reason.
-- The test set is small and covers one repository. It does not predict accuracy elsewhere.
+- The test sets are small and cover two repositories. They do not predict accuracy elsewhere.
 
-Reproduce:
+Reproduce the Click results:
 
 ```bash
 python evaluate.py pallets__click
@@ -185,7 +224,10 @@ python tune.py pallets__click
 | File | Purpose |
 |---|---|
 | `ingest.py` | Downloads, updates and indexes a repository |
-| `chunker.py` | Splits files and records line numbers |
+| `parsers/` | Parser registry and the Python, Java, Markdown and plain text parsers |
+| `chunker.py` | Entry point for splitting files |
+| `redact.py` | Replaces likely secrets |
+| `store.py` | Saves and loads the index safely |
 | `history.py` | Collects commits, issues and pull requests |
 | `search.py` | Hybrid search and ranking |
 | `answer.py` | Cited answers and quote checking |
@@ -194,12 +236,19 @@ python tune.py pallets__click
 | `sync.py` | Repository sync and change summaries |
 | `app.py`, `pages/` | Web interface |
 | `evaluate.py`, `tune.py` | Accuracy tests and ranking comparison |
+| `tests/` | Automated tests |
+
+To add a language, write a `Parser` subclass in `parsers/` and add one line to `REGISTRY` in `parsers/__init__.py`.
 
 ## Limitations
 
-- Function-aware chunking and the onboarding module table support Python only. Other languages are split into line blocks.
+- Function-aware chunking supports Python and Java. Other code is split into line blocks.
+- The onboarding module table and call following support Python only.
+- Relationships between files, such as which service uses which repository, are not mapped.
+- Test files get less weight only under a top-level `tests/` folder, so Java tests under `src/test/` can rank above the source.
 - Binary files, non-UTF-8 text, files over 500 KB, lock and minified files, and dependency or build folders are not indexed.
-- Likely secret files are skipped **by name only**. Indexed text is sent to OpenAI, so use only repositories you are allowed to share.
+- Some secret files are skipped by name, and likely secrets in other text are redacted by pattern. This **cannot find every secret**: for example, short quoted values and unquoted values outside configuration files are kept. It can also hide harmless values. Your questions and action requests are sent as typed. Use only repositories you are allowed to share.
+- An index made before redaction was added is unchanged until you run `ingest.py` again. The previous index version stays on your computer until a later update.
 - Up to 300 non-merge commits and 300 recently updated issues and pull requests are indexed. Issue comments are not.
 - Sync runs only while `sync.py` is running, or when you run ingestion again.
 - Each chat question is answered on its own, without earlier conversation.

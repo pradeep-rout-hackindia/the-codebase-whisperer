@@ -3,6 +3,7 @@ python-dotenv
 numpy
 tree-sitter
 tree-sitter-python
+tree-sitter-java
 streamlit
 mcp>=2
 httpx2

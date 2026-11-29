@@ -3,13 +3,16 @@ import json
 import os
 import urllib.request
 
+from redact import redact
+
 MAX_COMMITS = 300
 ISSUE_PAGES = 3          # 100 issues and pull requests per page, newest updates first
 MAX_TEXT = 5000
 
 
 def make_chunk(path, kind, symbol, text, url):
-    text = text.replace("\r", "")[:MAX_TEXT].strip()
+    text = redact(text.replace("\r", ""))[0][:MAX_TEXT].strip()
+    symbol = redact(symbol)[0]
     return {"path": path, "start": 1, "end": text.count("\n") + 1, "kind": kind,
             "symbol": symbol, "text": text, "url": url}
 

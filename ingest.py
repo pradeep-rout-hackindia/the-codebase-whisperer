@@ -13,8 +13,10 @@ import numpy as np
 from dotenv import load_dotenv
 from openai import OpenAI
 
-from chunker import chunk_file
+from chunker import chunk_file, failures
 from history import commit_chunks, issue_chunks
+from redact import redact
+from store import read_index, save_index
 
 MODEL = "text-embedding-3-small"
 PRICE_PER_MILLION = 0.02
@@ -59,7 +61,8 @@ def wanted(path):
 
 
 def collect_chunks(folder):
-    chunks = []
+    chunks, redacted = [], 0
+    failures.clear()
     for path in git("ls-files", "-z", cwd=folder).split("\0"):
         file = folder / path
         if not path or file.is_symlink() or not file.is_file():
@@ -72,7 +75,15 @@ def collect_chunks(folder):
             continue  # binary, or text that is not UTF-8
         if "\0" in source:
             continue
+        source, found = redact(source, path)
+        redacted += found
         chunks.extend(chunk_file(path, source))
+    if redacted:
+        print(f"Redacted : {redacted} likely secrets")
+    for path, reason in failures[:5]:
+        print(f"Parsed as plain text: {path} ({reason})")
+    if len(failures) > 5:
+        print(f"...and {len(failures) - 5} more files parsed as plain text")
     return chunks
 
 
@@ -82,9 +93,8 @@ def collect_history(folder, repo_url, out):
         chunks += issue_chunks(repo_url)
     except OSError as error:
         print(f"Issues not refreshed ({error}). Keeping the previous ones.")
-        if (out / "chunks.jsonl").exists():
-            with open(out / "chunks.jsonl", encoding="utf-8") as f:
-                old = [json.loads(line) for line in f]
+        if (out / "meta.json").exists():
+            old = read_index(out)[0]
             chunks += [c for c in old if c["kind"] in ("issue", "pull request")]
     return chunks
 
@@ -95,11 +105,12 @@ def embed_input(chunk):
 
 def load_cache(out):
     """Vectors from the last run, so unchanged chunks are never paid for twice."""
-    if not (out / "chunks.jsonl").exists():
+    if not (out / "meta.json").exists():
         return {}
-    with open(out / "chunks.jsonl", encoding="utf-8") as f:
-        old = [json.loads(line) for line in f]
-    vectors = np.load(out / "vectors.npy")
+    try:
+        old, vectors, _ = read_index(out)
+    except (OSError, ValueError):
+        return {}  # unreadable: embed everything again
     return {c["hash"]: v for c, v in zip(old, vectors)}
 
 
@@ -137,13 +148,8 @@ def build_index(url, client=None, dry_run=False):
                 cache[chunk["hash"]] = np.array(item.embedding, dtype=np.float32)
             print(f"Embedded {i + len(batch)}/{len(new)}")
 
-    out.mkdir(parents=True, exist_ok=True)
-    np.save(out / "vectors.npy", np.stack([cache[c["hash"]] for c in chunks]))
-    with open(out / "chunks.jsonl", "w", encoding="utf-8") as f:
-        for c in chunks:
-            f.write(json.dumps(c) + "\n")
-    meta = {"url": repo_url, "commit": commit}
-    (out / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    vectors = np.stack([cache[c["hash"]] for c in chunks])
+    save_index(out, chunks, vectors, {"url": repo_url, "commit": commit})
     print(f"Index saved to {out}")
 
 

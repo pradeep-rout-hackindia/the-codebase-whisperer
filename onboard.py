@@ -178,7 +178,8 @@ def build_guide(repo, level="Some experience", interest="Fix bugs", language="En
         link = f"{meta['url']}/blob/{meta['commit']}/{m['path']}"
         table.append(f"| [{m['path']}]({link}) | {m['lines']} | {m['used_by']} | "
                      f"{', '.join(f'`{n}`' for n in m['main'])} |")
-    out.append("\n".join(table))
+    out.append("\n".join(table) if modules else
+               "## Key modules\nThe module table is currently available for Python only.")
 
     beginner, other = open_issues(chunks)
     lines = ["## Ways to contribute"]

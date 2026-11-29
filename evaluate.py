@@ -29,6 +29,12 @@ def matches(chunk, targets):
     return False
 
 
+def report_name(stem, repo, extension):
+    """Click keeps the original file names; other repositories get their own files."""
+    suffix = "" if repo == "pallets__click" else f"_{repo}"
+    return f"{stem}{suffix}.{extension}"
+
+
 def evaluate_search(repo, cases):
     lines = ["| Setup | Hit@5 | Hit@10 | MRR@10 | Found anywhere in results |",
              "|---|---|---|---|---|"]
@@ -67,7 +73,7 @@ def evaluate_answers(repo, answerable, unanswerable):
         else:
             refused += not reply["found"]
         print(f"Answered: {case['question']}")
-    with open("eval_answers.json", "w", encoding="utf-8") as f:
+    with open(report_name("eval_answers", repo, "json"), "w", encoding="utf-8") as f:
         json.dump(review, f, indent=2, ensure_ascii=False)
     return "\n".join([
         "| Answer check | Result |", "|---|---|",
@@ -100,6 +106,6 @@ if __name__ == "__main__":
               "## Missed by the final setup\n" + "".join(f"- {q}\n" for q in misses))
     if options.answers:
         report += "\n## Answers\n" + evaluate_answers(options.repo, answerable[::3][:10], unanswerable) + "\n"
-    with open("eval_report.md", "w", encoding="utf-8") as f:
+    with open(report_name("eval_report", options.repo, "md"), "w", encoding="utf-8") as f:
         f.write(report)
     print("\n" + report)

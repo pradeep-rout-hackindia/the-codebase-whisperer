@@ -2,7 +2,6 @@
 
   python search.py pallets__click "How are command line options parsed?"
 """
-import json
 import math
 import re
 import sys
@@ -14,6 +13,7 @@ from dotenv import load_dotenv
 from openai import OpenAI
 
 from ingest import MODEL
+from store import read_index
 
 STOPWORDS = set("a an and are as at be by can do does for from how i in is it of on or "
                 "that the this to what when where which why with".split())
@@ -60,10 +60,7 @@ def load_index(repo):
     folder = Path("data") / repo
     if not (folder / "meta.json").exists():
         raise SystemExit(f"No index for '{repo}'. Run ingest.py first.")
-    with open(folder / "chunks.jsonl", encoding="utf-8") as f:
-        chunks = [json.loads(line) for line in f]
-    meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
-    return chunks, np.load(folder / "vectors.npy"), meta
+    return read_index(folder)
 
 
 HISTORY = ("commit", "issue", "pull request")
