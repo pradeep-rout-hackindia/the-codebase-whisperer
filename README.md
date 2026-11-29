@@ -143,7 +143,7 @@ The change gives documentation slightly less weight (`docs_weight` 0.6).
 | Hybrid search, 32 questions | Before | After |
 |---|---|---|
 | Hit@5 | 53% | **75%** |
-| Hit@10 | 78% | **91%** |
+| Hit@10 | 78% | **88%** |
 | MRR@10 | 0.37 | **0.60** |
 
 The setting was chosen on 16 questions and then checked on the other 16:
@@ -151,17 +151,17 @@ The setting was chosen on 16 questions and then checked on the other 16:
 | 16 held-back questions | Before | After |
 |---|---|---|
 | Hit@5 | 44% | **62%** |
-| Hit@10 | 69% | **88%** |
-| MRR@10 | 0.29 | **0.48** |
+| Hit@10 | 69% | **81%** |
+| MRR@10 | 0.29 | **0.47** |
 
-With the final setting, embeddings alone scored higher than hybrid on Hit@5 (81%) and MRR@10 (0.65), and lower on Hit@10 (88%).
+With the final setting, embeddings alone scored higher than hybrid on Hit@5 (81% against 75%) and MRR@10 (0.64 against 0.60), and the same on Hit@10 (88%). Improving the hybrid combination is future work.
 
 ### Answers
 
 | Check | Result |
 |---|---|
 | Answers citing an expected file | 9/10 |
-| Claims with a verified quote | 68/68 |
+| Claims with a verified quote | 64/65 (the other is labelled an assumption) |
 | Intended-unanswerable questions refused | 4/5 |
 
 The fifth "unanswerable" question was a flaw in the test. It asked which machine learning model Click uses to suggest commands. The agent correctly answered that Click uses none, and that suggestions come from `difflib.get_close_matches`.

@@ -1,6 +1,6 @@
 # Ranking comparison
 
-Current setting: {"rrf": 60, "vector_weight": 1.0, "docs_weight": 1.0}
+Current setting: {"rrf": 60, "vector_weight": 1.0, "docs_weight": 0.6}
 
 ## Half used to choose
 | Setting | Hit@5 | Hit@10 | MRR@10 |
@@ -20,7 +20,7 @@ Current setting: {"rrf": 60, "vector_weight": 1.0, "docs_weight": 1.0}
 | Favour embeddings | 44% | 62% | 0.36 |
 | Sharper top ranks | 56% | 75% | 0.34 |
 | Docs slightly lower | 56% | 75% | 0.43 |
-| Docs lower | 62% | 88% | 0.48 |
+| Docs lower | 62% | 81% | 0.47 |
 | Embeddings + docs slightly lower | 56% | 75% | 0.47 |
 | Sharper + docs slightly lower | 62% | 81% | 0.48 |
 
@@ -31,7 +31,7 @@ Current setting: {"rrf": 60, "vector_weight": 1.0, "docs_weight": 1.0}
 | Favour embeddings | 56% | 72% | 0.41 |
 | Sharper top ranks | 62% | 78% | 0.39 |
 | Docs slightly lower | 69% | 81% | 0.56 |
-| Docs lower | 75% | 91% | 0.60 |
+| Docs lower | 75% | 88% | 0.60 |
 | Embeddings + docs slightly lower | 69% | 84% | 0.62 |
 | Sharper + docs slightly lower | 69% | 88% | 0.55 |
 
