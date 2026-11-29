@@ -18,7 +18,13 @@ from history import commit_chunks, issue_chunks
 
 MODEL = "text-embedding-3-small"
 PRICE_PER_MILLION = 0.02
-EXTENSIONS = {".py", ".md", ".rst", ".txt", ".toml", ".yml", ".yaml", ".cfg", ".ini"}
+# Every readable text file is indexed, except these.
+SKIP_FOLDERS = {"node_modules", "vendor", "dist", "build", "target", "__pycache__"}
+SKIP_ENDINGS = (".lock", ".min.js", ".min.css", ".map", ".svg")
+SKIP_NAMES = {"package-lock.json", "pnpm-lock.yaml", "go.sum"}
+# Likely secrets are never sent to the model.
+SECRET_ENDINGS = (".pem", ".key", ".p12", ".pfx", ".jks", ".keystore")
+SECRET_STARTS = (".env", "id_rsa", "id_ed25519", "credentials", "secrets.")
 MAX_FILE_BYTES = 500_000
 BATCH = 40
 
@@ -44,17 +50,27 @@ def sync(url):
     return folder, git("rev-parse", "HEAD", cwd=folder).strip()
 
 
+def wanted(path):
+    parts = path.lower().split("/")
+    name = parts[-1]
+    return not (set(parts[:-1]) & SKIP_FOLDERS or name in SKIP_NAMES
+                or name.endswith(SKIP_ENDINGS + SECRET_ENDINGS)
+                or name.startswith(SECRET_STARTS))
+
+
 def collect_chunks(folder):
     chunks = []
     for path in git("ls-files", "-z", cwd=folder).split("\0"):
         file = folder / path
         if not path or file.is_symlink() or not file.is_file():
             continue
-        if file.suffix not in EXTENSIONS or file.stat().st_size > MAX_FILE_BYTES:
+        if not wanted(path) or file.stat().st_size > MAX_FILE_BYTES:
             continue
         try:
             source = file.read_text(encoding="utf-8")
         except UnicodeDecodeError:
+            continue  # binary, or text that is not UTF-8
+        if "\0" in source:
             continue
         chunks.extend(chunk_file(path, source))
     return chunks
