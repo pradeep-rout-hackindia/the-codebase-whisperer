@@ -69,7 +69,7 @@ def load_index(repo):
 HISTORY = ("commit", "issue", "pull request")
 
 # How the two ranked lists are combined. Compare other values with: python tune.py
-TUNING = {"rrf": 60, "vector_weight": 1.0, "docs_weight": 1.0}
+TUNING = {"rrf": 60, "vector_weight": 1.0, "docs_weight": 0.6}
 
 
 def search(repo, question, k=5, client=None, mode="hybrid", expand=0, history=0,

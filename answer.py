@@ -22,7 +22,9 @@ Break the answer into short claims. For each claim that a source directly suppor
 give the source number and a quote of 1-3 consecutive lines copied exactly from it,
 without the line-number prefix. If a claim is your own inference, leave its evidence
 empty. Never invent files, functions or behaviour. If the sources do not answer the
-question, set found to false. Commits, issues and pull requests record history and
+question, set found to false. However, if a source says where the answer can be found, such as a link to an external
+guide, that is a partial answer: set found to true, report the link in a quoted claim,
+and list the rest under 'missing'. Commits, issues and pull requests record history and
 proposals: say so, and never present them as how the current code behaves. Use 'missing' to say what could not be determined."""
 
 
