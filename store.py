@@ -15,12 +15,22 @@ def read_meta(folder):
     return json.loads((Path(folder) / "meta.json").read_text(encoding="utf-8"))
 
 
+def _read_chunks(folder, meta):
+    with open(folder / meta.get("chunks_file", "chunks.jsonl"), encoding="utf-8") as f:
+        return [json.loads(line) for line in f]
+
+
+def read_chunks(folder):
+    """Read indexed chunks without loading the embedding matrix."""
+    folder = Path(folder)
+    return _read_chunks(folder, read_meta(folder))
+
+
 def read_index(folder):
     """Return (chunks, vectors, meta). Also reads indexes made by earlier versions."""
     folder = Path(folder)
     meta = read_meta(folder)
-    with open(folder / meta.get("chunks_file", "chunks.jsonl"), encoding="utf-8") as f:
-        chunks = [json.loads(line) for line in f]
+    chunks = _read_chunks(folder, meta)
     vectors = np.load(folder / meta.get("vectors_file", "vectors.npy"))
     if len(chunks) != len(vectors):
         raise ValueError(f"The index in {folder} is damaged. Run ingest.py again.")

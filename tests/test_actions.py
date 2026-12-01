@@ -36,6 +36,16 @@ class ApprovalTests(unittest.TestCase):
         self.run_plan(self.plan, actions.fingerprint(self.plan))
         self.assertEqual(self.calls, ["T"])
 
+    def test_approved_plan_passes_runtime_token_to_connection(self):
+        client = actions.Client(self.server)
+        with mock.patch.object(actions, "connect", return_value=client) as connect:
+            with temporary_folder():
+                actions.execute(
+                    self.plan, actions.fingerprint(self.plan), token="runtime")
+
+        connect.assert_called_once_with(token="runtime")
+        self.assertEqual(self.calls, ["T"])
+
     def test_nothing_runs_without_matching_approval(self):
         edited = actions.make_plan({**DRAFT, "title": "changed"})
         for plan, approval in ((self.plan, ""), (edited, actions.fingerprint(self.plan))):
@@ -51,3 +61,27 @@ class ApprovalTests(unittest.TestCase):
             with self.assertRaises(PermissionError):
                 self.run_plan(plan, actions.fingerprint(plan))
         self.assertEqual(self.calls, [])
+
+
+class GitHubTokenTests(unittest.TestCase):
+    def test_explicit_token_is_used_for_mcp_authorization(self):
+        transport = object()
+        with mock.patch.dict(os.environ, {"GITHUB_MCP_TOKEN": "configured"}):
+            with mock.patch.object(actions.httpx2, "AsyncClient") as http_client:
+                with mock.patch.object(
+                        actions, "streamable_http_client",
+                        return_value=transport) as make_transport:
+                    with mock.patch.object(actions, "Client") as make_client:
+                        result = actions.connect("entered-token")
+
+        http_client.assert_called_once_with(
+            headers={"Authorization": "Bearer entered-token"}, timeout=60)
+        make_transport.assert_called_once_with(
+            actions.MCP_URL, http_client=http_client.return_value)
+        make_client.assert_called_once_with(transport)
+        self.assertIs(result, make_client.return_value)
+
+    def test_mcp_connection_requires_a_token(self):
+        with mock.patch.dict(os.environ, {"GITHUB_MCP_TOKEN": ""}):
+            with self.assertRaisesRegex(ValueError, "Enter a GitHub token"):
+                actions.connect()

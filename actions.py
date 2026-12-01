@@ -160,12 +160,15 @@ def validate(plan):
             raise PermissionError("Files may only be written to a new whisperer/ branch.")
 
 
-def connect():
-    token = os.getenv("GITHUB_MCP_TOKEN")
+def connect(token=None):
+    token = token or os.getenv("GITHUB_MCP_TOKEN")
     if not token:
-        raise ValueError("Add GITHUB_MCP_TOKEN=your_token to .env")
-    http = httpx2.AsyncClient(headers={"Authorization": f"Bearer {token}"}, timeout=60)
-    return Client(streamable_http_client(os.getenv("GITHUB_MCP_URL", MCP_URL), http_client=http))
+        raise ValueError(
+            "Enter a GitHub token for this action or configure GITHUB_MCP_TOKEN.")
+    http = httpx2.AsyncClient(
+        headers={"Authorization": f"Bearer {token}"}, timeout=60)
+    return Client(streamable_http_client(
+        os.getenv("GITHUB_MCP_URL", MCP_URL), http_client=http))
 
 
 def result_text(result):
@@ -177,9 +180,9 @@ def log(entry):
         f.write(json.dumps({"time": datetime.now().isoformat(timespec="seconds"), **entry}) + "\n")
 
 
-async def run_plan(plan, server):
+async def run_plan(plan, server, token=None):
     outputs, failure = [], None
-    async with server or connect() as mcp:
+    async with server or connect(token=token) as mcp:
         for step in plan:
             result = await mcp.call_tool(step["tool"], step["args"])
             text = result_text(result)
@@ -194,16 +197,16 @@ async def run_plan(plan, server):
     return outputs
 
 
-def execute(plan, approval, server=None):
+def execute(plan, approval, server=None, token=None):
     """Runs only if 'approval' matches this exact plan."""
     if approval != fingerprint(plan):
         raise PermissionError("Not approved, or changed after approval.")
     validate(plan)
-    return asyncio.run(run_plan(plan, server))
+    return asyncio.run(run_plan(plan, server, token=token))
 
 
-async def check_connection(server=None):
-    async with server or connect() as mcp:
+async def check_connection(server=None, token=None):
+    async with server or connect(token=token) as mcp:
         names = {tool.name for tool in (await mcp.list_tools()).tools}
     return sorted(ALLOWED - names)
 

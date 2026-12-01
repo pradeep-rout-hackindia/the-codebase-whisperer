@@ -20,6 +20,9 @@ Built for HackIndia, topic: *The Codebase Whisperer*.
 - **Multiple repositories and answer languages:** English, Hindi, Tamil, Telugu and Bengali can be selected.
 - **Bring your own repository:** connect a local project folder or a public/private GitHub repository from the sidebar. Each source gets its own index.
 - **Local folder safety:** local access is disabled unless explicitly enabled. When enabled, paths are read only by the machine running Streamlit; a hosted app cannot access a visitor's computer.
+- **Repository settings:** the gear-marked sidebar menu contains repository health, refresh controls and answer-language selection; repository-specific chat sessions remain visible.
+- **Suggested questions and exports:** expandable suggestions use the regular answer flow; each answer's options menu downloads Markdown with claim labels, citations, and missing information.
+- **Compact source references:** citations display as short source labels; hover to inspect the full link or local path and line range.
 
 ## How it works
 
@@ -69,13 +72,14 @@ Create a `.env` file in the project folder. **Never commit it.**
 |---|---|---|
 | `OPENAI_API_KEY` | Everything that uses AI | Your OpenAI API key |
 | `GITHUB_TARGET_REPO` | GitHub actions | `owner/repository` that may be changed, such as your fork |
-| `GITHUB_MCP_TOKEN` | GitHub actions | Fine-grained GitHub token for that repository |
+| `GITHUB_MCP_TOKEN` | Optional | Fine-grained GitHub token for non-interactive actions; the Actions page prompts for one when needed |
 | `GITHUB_TOKEN` | Optional | Raises the rate limit when fetching issues |
 | `ANSWER_MODEL` | Optional | Default: `gpt-6.1-terra` |
 | `SUMMARY_MODEL` | Optional | Default: `gpt-6-luna` |
 | `CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS` | Local development / deployment | Set to `0` only for a trusted local run; unset or set to `1` to disable local filesystem access |
+| `CODEBASE_WHISPERER_ALLOW_LOCAL_FOLDER_TOGGLE` | Optional | Set to `1` only on a trusted local instance to show the session-scoped Local folders control |
 
-Local-folder access is off when this variable is unset. Add `CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS=0` to your local `.env` to enable it. Hosted deployments should leave it unset or set it to `1`; do not set it to `0` on a hosted service.
+Local-folder access is off when `CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS` is unset. The sidebar's three-dot **Local folders** control is visible but locked by default. To enable its session-only toggle on a trusted local instance, set `CODEBASE_WHISPERER_ALLOW_LOCAL_FOLDER_TOGGLE=1`. Alternatively, set `CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS=0` to retain the existing always-on local opt-in. The built-in Streamlit main menu is not customizable with interactive controls, so the toggle is in the app sidebar. Hosted deployments should leave both variables unset; never expose the toggle on an untrusted deployment.
 
 Check your key:
 
@@ -100,19 +104,29 @@ Repeat with another URL to add more repositories.
 python -m streamlit run app.py --server.address localhost
 ```
 
-In the sidebar, choose **Local Folder** to index a readable project directory on the machine running Streamlit, or **GitHub Repository** to connect a repository URL. Git uses credentials already configured on that machine for private repositories. Local folder indexes can be refreshed with `python sync.py`; their source paths are stored locally for syncing and are not printed in sync output.
+Open **Connect a repository** in the sidebar, then choose **Local Folder** to index a readable project directory on the machine running Streamlit or **GitHub Repository** to connect a repository URL. Git uses credentials already configured on that machine for private repositories. Local folder indexes can be refreshed in the app; the command-line `python sync.py` continues to require `CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS=0`. Their source paths are stored locally for syncing and are not printed in sync output.
 
 ### Connect a local folder
 
-Set `CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS=0` in the local `.env`, restart Streamlit, and select **Local Folder** in the sidebar. Enter a directory path readable by the machine running the app. Indexing skips configured dependency/build directories and likely secret files, and redacts likely secrets in indexed text.
+For the in-app control, set `CODEBASE_WHISPERER_ALLOW_LOCAL_FOLDER_TOGGLE=1` in the trusted local `.env` and restart Streamlit. Open the sidebar's three-dot **Local folders** menu and enable access for the current session, then open **Connect a repository** and select **Local Folder**. Alternatively, preserve the existing `CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS=0` opt-in. In both cases, enter a directory path readable by the machine running the app. Indexing skips configured dependency/build directories and likely secret files, and redacts likely secrets in indexed text.
 
 ### Connect a GitHub repository
 
-Choose **GitHub Repository** and enter a repository URL such as `https://github.com/spring-projects/spring-petclinic`. Public repositories need no GitHub login. For private repositories, configure Git credentials on the machine running Streamlit before connecting; do not put a token in the URL. The app checks access with Git before indexing.
+Open **Connect a repository**, choose **GitHub Repository**, and enter a URL such as `https://github.com/spring-projects/spring-petclinic`. Public repositories need no GitHub login. For private repositories, configure Git credentials on the machine running Streamlit before connecting; do not put a token in the URL. The app checks access with Git before indexing.
+
+### Health, refresh and answer history
+
+The sidebar's gear-marked **Repository settings** menu shows indexed file and code-chunk counts, detected Python/Java code, the last successful index time, answer language and a refresh button. **Recent chats** appears in its own sidebar section. Select a chat to restore its full transcript; each chat can contain multiple questions and answers. Chats are isolated by repository and can be cleared there. The app checks local source modification times/deletions and changes in an existing GitHub checkout. It does not poll GitHub for upstream changes on every page interaction; use **Refresh index** to pull and index the latest repository state. Refresh failures leave the previous good index available and show a failed status.
+
+Suggested questions appear in a compact expandable menu near the chat input. They are selected using simple repository-content hints and submitted through the normal question-answer workflow. Open an answer's **Answer options** menu to download its existing response without another model call, including verified claims, unsupported claims labelled as assumptions/inferences, citations, and information not determined.
+
+**New chat** is the first sidebar action. It starts a separate chat while preserving prior chat transcripts under **Recent chats**. Chats use Streamlit session state, so they are available only for the current app session and are not retained after that session ends.
+
+Answer citations appear as short **Source** links. Hover over a link to see its full GitHub URL; local source references show their path and line range on hover.
 
 ### Hosted deployment
 
-The app does not infer whether it is hosted. Local-folder access is disabled when `CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS` is unset, which is the safe default for hosted deployments. Leave it unset or set it to `1` in the host's environment settings. A hosted process cannot read a visitor's computer; use a GitHub repository instead. Never enable local-folder access on an untrusted or public deployment.
+The app does not infer whether it is hosted. Local-folder access is disabled when `CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS` is unset, which is the safe default for hosted deployments. Leave both local-folder variables unset in the host's environment settings. A hosted process cannot read a visitor's computer; use a GitHub repository instead. Never enable local-folder access or expose the in-app toggle on an untrusted or public deployment.
 
 | Page | What you can do |
 |---|---|
@@ -122,10 +136,10 @@ The app does not infer whether it is hosted. Local-folder access is disabled whe
 
 ### Short demo workflow
 
-1. Set `OPENAI_API_KEY` and, for local folder demos, `CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS=0`.
+1. Set `OPENAI_API_KEY` and, for the in-app local-folder toggle, `CODEBASE_WHISPERER_ALLOW_LOCAL_FOLDER_TOGGLE=1` on a trusted local run.
 2. Connect `https://github.com/spring-projects/spring-petclinic` or a local checkout.
-3. Ask how `OwnerController` loads an owner and inspect its cited source lines. In this Petclinic version the controller calls `OwnerRepository` directly; there is no intervening service class.
-4. Create an onboarding guide, then switch to another indexed repository and confirm the chat history and index remain separate.
+3. Open the gear-marked **Repository settings** to review health, then use a suggested question near chat. Ask how `OwnerController` loads an owner, inspect its cited source lines, then export through **Answer options**. In this Petclinic version the controller calls `OwnerRepository` directly; there is no intervening service class.
+4. Ask a follow-up question in the same chat, start a new chat, then switch repositories and confirm each repository's chat list and transcript remain separate. Create an onboarding guide.
 
 ### 3. Keep it up to date
 
@@ -150,7 +164,7 @@ Create a fine-grained token limited to the target repository, with **Contents**,
 python actions.py --check
 ```
 
-For pull requests, the target should be a fork of the indexed repository.
+When an approved GitHub action is ready to run, the Actions page asks for a password-masked GitHub API token if `GITHUB_MCP_TOKEN` is not configured. The entered token is used for that request and is not written to the action log. The non-interactive `python actions.py --check` command still needs `GITHUB_MCP_TOKEN` in the environment. For pull requests, the target should be a fork of the indexed repository.
 
 | Protection | Behaviour |
 |---|---|
@@ -167,7 +181,7 @@ For pull requests, the target should be a fork of the indexed repository.
 python -m unittest discover -s tests -t .
 ```
 
-The tests cover the parsers, redaction, index saving, quote checking and action approval. They use stand-ins for OpenAI and GitHub, so they need no keys and cost nothing.
+The tests cover the parsers, redaction, index saving, quote checking, action approval, repository connection and UI helpers. They use stand-ins for OpenAI and GitHub, so they need no keys and cost nothing.
 
 ## Accuracy
 
@@ -257,6 +271,7 @@ python tune.py pallets__click
 | `history.py` | Collects commits, issues and pull requests |
 | `search.py` | Hybrid search and ranking |
 | `answer.py` | Cited answers and quote checking |
+| `ui_helpers.py` | Repository health, suggestions, status and answer export formatting |
 | `onboard.py` | Onboarding guides |
 | `actions.py` | MCP actions and approval checks |
 | `sync.py` | Repository sync and change summaries |

@@ -10,7 +10,14 @@ from urllib.parse import urlsplit
 _REPOSITORY_PART = re.compile(r"[A-Za-z0-9_.-]+")
 
 
-def local_folders_enabled():
+def local_folder_toggle_allowed():
+    value = os.getenv("CODEBASE_WHISPERER_ALLOW_LOCAL_FOLDER_TOGGLE")
+    return value is not None and value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def local_folders_enabled(ui_enabled=None):
+    if ui_enabled is not None:
+        return local_folder_toggle_allowed() and ui_enabled
     value = os.getenv("CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS")
     return value is not None and value.strip().lower() in {"0", "false", "no", "off"}
 
@@ -77,12 +84,13 @@ def connect_github_repository(value, client=None):
     return f"{owner}__{name}"
 
 
-def connect_local_repository(value, client=None):
-    if not local_folders_enabled():
+def connect_local_repository(value, client=None, ui_enabled=None):
+    if not local_folders_enabled(ui_enabled):
         raise ValueError(
             "Local folder access is disabled by default. To enable it on a trusted local "
-            "run, set CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS=0. Never enable it on a "
-            "hosted app; it cannot access files on your computer."
+            "run, enable the in-app control or set "
+            "CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS=0. Never enable it on an "
+            "untrusted hosted app."
         )
     folder = validate_local_folder(value)
 

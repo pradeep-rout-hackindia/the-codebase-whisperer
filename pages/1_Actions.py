@@ -1,5 +1,6 @@
 """Draft, review, approve and run GitHub actions."""
 import json
+import os
 from pathlib import Path
 
 import streamlit as st
@@ -17,6 +18,9 @@ except ValueError as error:
     st.warning(str(error))
     st.stop()
 st.info(f"Changes go only to **{target['owner']}/{target['repo']}**, and only after you approve.")
+if not os.getenv("GITHUB_MCP_TOKEN"):
+    st.caption(
+        "A password-masked GitHub token is requested only when you run an approved action.")
 
 repos = []
 for meta_file in sorted(Path("data").glob("*/meta.json")):
@@ -64,15 +68,35 @@ if draft := st.session_state.get("draft"):
     code = actions.fingerprint(plan)
     approved = st.checkbox("I have reviewed this and approve it", key=f"ok{code}")
     left, right = st.columns(2)
-    if left.button("Run on GitHub", type="primary", disabled=not approved):
-        del st.session_state.draft  # a draft can only be submitted once
-        try:
-            with st.spinner("Calling GitHub..."):
-                st.session_state.done = actions.execute(plan, code)
-        except Exception as error:
-            st.error(str(error))
+    token = None
+    configured_token = bool(os.getenv("GITHUB_MCP_TOKEN"))
+    if not configured_token:
+        with left.form(f"run-github-action-{number}", clear_on_submit=True):
+            token = st.text_input(
+                "GitHub API token",
+                type="password",
+                help=("Used only to run this approved action. It is not saved. "
+                      "Use a fine-grained token for the configured target repository."),
+            )
+            run_clicked = st.form_submit_button(
+                "Run on GitHub", type="primary", disabled=not approved)
+    else:
+        run_clicked = left.button(
+            "Run on GitHub", type="primary", disabled=not approved)
+    if run_clicked:
+        token = token.strip() if token else None
+        if not configured_token and not token:
+            st.error("Enter a GitHub API token to run this approved action.")
         else:
-            st.rerun()
+            del st.session_state.draft  # a draft can only be submitted once
+            try:
+                with st.spinner("Calling GitHub..."):
+                    st.session_state.done = actions.execute(
+                        plan, code, token=token)
+            except Exception as error:
+                st.error(str(error))
+            else:
+                st.rerun()
     if right.button("Reject"):
         del st.session_state.draft
         st.rerun()

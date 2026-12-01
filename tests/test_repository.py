@@ -23,6 +23,19 @@ class RepositoryValidationTests(unittest.TestCase):
                 "CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS": "0"}):
             self.assertTrue(repository.local_folders_enabled())
 
+    def test_ui_toggle_requires_explicit_trusted_run_opt_in(self):
+        with mock.patch.dict(os.environ, {}, clear=True):
+            self.assertFalse(repository.local_folder_toggle_allowed())
+            self.assertFalse(repository.local_folders_enabled(ui_enabled=True))
+
+        with mock.patch.dict(os.environ, {
+                "CODEBASE_WHISPERER_ALLOW_LOCAL_FOLDER_TOGGLE": "1",
+                "CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS": "1"}):
+            self.assertTrue(repository.local_folder_toggle_allowed())
+            self.assertFalse(repository.local_folders_enabled())
+            self.assertTrue(repository.local_folders_enabled(ui_enabled=True))
+            self.assertFalse(repository.local_folders_enabled(ui_enabled=False))
+
     def test_rejects_missing_and_non_directory_local_paths(self):
         with temporary_folder() as folder:
             file = folder / "project.txt"
@@ -91,6 +104,18 @@ class RepositoryConnectionTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS": "1"}):
             with self.assertRaisesRegex(ValueError, "disabled"):
                 repository.connect_local_repository("C:\\private\\project")
+
+    def test_trusted_ui_toggle_can_connect_a_local_repository(self):
+        with temporary_folder() as folder, mock.patch.dict(os.environ, {
+                "CODEBASE_WHISPERER_ALLOW_LOCAL_FOLDER_TOGGLE": "1",
+                "CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS": "1"}):
+            with mock.patch(
+                    "ingest.build_local_index", return_value="local__test") as build:
+                connected = repository.connect_local_repository(
+                    str(folder), ui_enabled=True)
+
+        self.assertEqual(connected, "local__test")
+        build.assert_called_once_with(folder.resolve(), client=None)
 
     def test_local_connection_indexes_and_switches_without_mixing(self):
         with temporary_folder() as folder, mock.patch.dict(
