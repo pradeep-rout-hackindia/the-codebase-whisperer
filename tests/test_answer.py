@@ -23,6 +23,12 @@ class AnswerTests(unittest.TestCase):
         self.assertFalse(check(bad, [CHUNK])["verified"])
         self.assertFalse(check(Claim(text="t", evidence=[]), [CHUNK])["verified"])
 
+    def test_claim_with_quote_absent_from_source_is_not_verified(self):
+        unsupported = Claim(
+            text="The function always returns zero.",
+            evidence=[Evidence(source=1, quote="return zero even when items are nonempty")])
+        self.assertFalse(check(unsupported, [CHUNK])["verified"])
+
     def test_tokens_split_code_names(self):
         self.assertEqual(tokenize("parsed"), tokenize("parse"))
         self.assertIn("pars", tokenize("parseArgs"))

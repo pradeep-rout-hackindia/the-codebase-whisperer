@@ -26,8 +26,10 @@ if connection_type == "Local Folder":
         "Local folders are read by the machine running Streamlit, not your browser. "
         "A hosted app cannot access files on your computer.")
     if not local_folders_enabled():
-        st.sidebar.warning("Local folder access is unavailable in this deployment. "
-                           "Choose GitHub Repository instead.")
+        st.sidebar.warning(
+            "Local folder access is disabled by default. For a trusted local run, set "
+            "CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS=0. Hosted apps cannot access your "
+            "computer's files; use GitHub Repository instead.")
     else:
         with st.sidebar.form("connect_local_folder"):
             local_path = st.text_input("Project directory path")

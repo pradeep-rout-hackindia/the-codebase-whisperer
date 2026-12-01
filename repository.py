@@ -11,9 +11,8 @@ _REPOSITORY_PART = re.compile(r"[A-Za-z0-9_.-]+")
 
 
 def local_folders_enabled():
-    return os.getenv("CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS", "").lower() not in {
-        "1", "true", "yes"
-    }
+    value = os.getenv("CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS")
+    return value is not None and value.strip().lower() in {"0", "false", "no", "off"}
 
 
 def validate_local_folder(value):
@@ -59,12 +58,14 @@ def validate_github_url(value):
 def connect_github_repository(value, client=None):
     url = validate_github_url(value)
     try:
-        subprocess.run(["git", "ls-remote", url, "HEAD"], check=True,
-                       capture_output=True, text=True, timeout=30)
+        remote = subprocess.run(["git", "ls-remote", url, "HEAD"], check=True,
+                                capture_output=True, text=True, timeout=30)
     except (OSError, subprocess.SubprocessError):
         raise ValueError(
             "GitHub could not access this repository. Check the URL and your Git credentials."
         ) from None
+    if not remote.stdout.strip():
+        raise ValueError("The GitHub repository is empty or has no default branch.")
 
     from ingest import build_index
 
@@ -78,7 +79,11 @@ def connect_github_repository(value, client=None):
 
 def connect_local_repository(value, client=None):
     if not local_folders_enabled():
-        raise ValueError("Local folder access is disabled by this deployment.")
+        raise ValueError(
+            "Local folder access is disabled by default. To enable it on a trusted local "
+            "run, set CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS=0. Never enable it on a "
+            "hosted app; it cannot access files on your computer."
+        )
     folder = validate_local_folder(value)
 
     from ingest import build_local_index

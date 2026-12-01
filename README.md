@@ -19,7 +19,7 @@ Built for HackIndia, topic: *The Codebase Whisperer*.
 - **GitHub actions through MCP:** new issues and draft pull requests, with explicit approval.
 - **Multiple repositories and answer languages:** English, Hindi, Tamil, Telugu and Bengali can be selected.
 - **Bring your own repository:** connect a local project folder or a public/private GitHub repository from the sidebar. Each source gets its own index.
-- **Local folder safety:** local paths are read only by the machine running Streamlit; a hosted app cannot access a visitor's computer.
+- **Local folder safety:** local access is disabled unless explicitly enabled. When enabled, paths are read only by the machine running Streamlit; a hosted app cannot access a visitor's computer.
 
 ## How it works
 
@@ -73,6 +73,9 @@ Create a `.env` file in the project folder. **Never commit it.**
 | `GITHUB_TOKEN` | Optional | Raises the rate limit when fetching issues |
 | `ANSWER_MODEL` | Optional | Default: `gpt-6.1-terra` |
 | `SUMMARY_MODEL` | Optional | Default: `gpt-6-luna` |
+| `CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS` | Local development / deployment | Set to `0` only for a trusted local run; unset or set to `1` to disable local filesystem access |
+
+Local-folder access is off when this variable is unset. Add `CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS=0` to your local `.env` to enable it. Hosted deployments should leave it unset or set it to `1`; do not set it to `0` on a hosted service.
 
 Check your key:
 
@@ -99,13 +102,30 @@ python -m streamlit run app.py --server.address localhost
 
 In the sidebar, choose **Local Folder** to index a readable project directory on the machine running Streamlit, or **GitHub Repository** to connect a repository URL. Git uses credentials already configured on that machine for private repositories. Local folder indexes can be refreshed with `python sync.py`; their source paths are stored locally for syncing and are not printed in sync output.
 
-On hosted Streamlit, the local-folder option can only access the host's filesystem, never the visitor's computer. Disable it for a deployment with `CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS=1` and use GitHub connections instead.
+### Connect a local folder
+
+Set `CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS=0` in the local `.env`, restart Streamlit, and select **Local Folder** in the sidebar. Enter a directory path readable by the machine running the app. Indexing skips configured dependency/build directories and likely secret files, and redacts likely secrets in indexed text.
+
+### Connect a GitHub repository
+
+Choose **GitHub Repository** and enter a repository URL such as `https://github.com/spring-projects/spring-petclinic`. Public repositories need no GitHub login. For private repositories, configure Git credentials on the machine running Streamlit before connecting; do not put a token in the URL. The app checks access with Git before indexing.
+
+### Hosted deployment
+
+The app does not infer whether it is hosted. Local-folder access is disabled when `CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS` is unset, which is the safe default for hosted deployments. Leave it unset or set it to `1` in the host's environment settings. A hosted process cannot read a visitor's computer; use a GitHub repository instead. Never enable local-folder access on an untrusted or public deployment.
 
 | Page | What you can do |
 |---|---|
 | **app** | Connect/switch repositories, ask questions and open the cited lines |
 | **Onboarding** | Create and download a personalised guide for an indexed repository |
 | **Actions** | Draft, review, approve and run a GitHub action for a GitHub-backed index |
+
+### Short demo workflow
+
+1. Set `OPENAI_API_KEY` and, for local folder demos, `CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS=0`.
+2. Connect `https://github.com/spring-projects/spring-petclinic` or a local checkout.
+3. Ask how `OwnerController` loads an owner and inspect its cited source lines. In this Petclinic version the controller calls `OwnerRepository` directly; there is no intervening service class.
+4. Create an onboarding guide, then switch to another indexed repository and confirm the chat history and index remain separate.
 
 ### 3. Keep it up to date
 
@@ -248,10 +268,11 @@ To add a language, write a `Parser` subclass in `parsers/` and add one line to `
 
 ## Limitations
 
-- Function-aware chunking supports Python and Java. Other code is split into line blocks.
-- The onboarding module table and call following support Python only.
-- Relationships between files, such as which service uses which repository, are not mapped.
+- Function-aware chunking supports Python and Java. Markdown is split by headings; other code is split into line blocks.
+- The onboarding module table is Python-focused. Java cross-file expansion matches type names found in indexed chunks; it is a heuristic, not a complete dependency graph, and may miss or over-include relationships.
+- This Spring Petclinic version has no `OwnerService`: `OwnerController` uses `OwnerRepository` directly. Do not infer a service layer from similarly named test classes.
 - Test files get less weight only under a top-level `tests/` folder, so Java tests under `src/test/` can rank above the source.
+- A verified citation means the quoted text occurs in the indexed chunk at the reported lines. It does not independently prove that the explanation semantically follows from the quote or that a stale index still matches the latest upstream revision.
 - Binary files, non-UTF-8 text, files over 500 KB, lock and minified files, and dependency or build folders are not indexed.
 - Some secret files are skipped by name, and likely secrets in other text are redacted by pattern. This **cannot find every secret**: for example, short quoted values and unquoted values outside configuration files are kept. It can also hide harmless values. Your questions and action requests are sent as typed. Use only repositories you are allowed to share.
 - An index made before redaction was added is unchanged until you run `ingest.py` again. The previous index version stays on your computer until a later update.

@@ -14,6 +14,15 @@ from .helpers import FakeClient, commit, temporary_folder
 
 
 class RepositoryValidationTests(unittest.TestCase):
+    def test_local_access_is_disabled_without_explicit_opt_in(self):
+        with mock.patch.dict(os.environ, {}, clear=True):
+            self.assertFalse(repository.local_folders_enabled())
+
+    def test_local_access_is_enabled_by_explicit_local_opt_in(self):
+        with mock.patch.dict(os.environ, {
+                "CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS": "0"}):
+            self.assertTrue(repository.local_folders_enabled())
+
     def test_rejects_missing_and_non_directory_local_paths(self):
         with temporary_folder() as folder:
             file = folder / "project.txt"
@@ -48,11 +57,20 @@ class RepositoryConnectionTests(unittest.TestCase):
         url = "https://github.com/owner/repository"
         with mock.patch("repository.subprocess.run") as run, \
                 mock.patch("ingest.build_index") as build:
+            run.return_value.stdout = "0123456789\tHEAD\n"
             self.assertEqual(repository.connect_github_repository(url), "owner__repository")
         run.assert_called_once_with(
             ["git", "ls-remote", url, "HEAD"], check=True, capture_output=True,
             text=True, timeout=30)
         build.assert_called_once_with(url, client=None)
+
+    def test_empty_github_repository_is_not_reported_as_connected(self):
+        with mock.patch("repository.subprocess.run") as run, \
+                mock.patch("ingest.build_index") as build:
+            run.return_value.stdout = ""
+            with self.assertRaisesRegex(ValueError, "empty or has no default branch"):
+                repository.connect_github_repository("https://github.com/owner/empty")
+        build.assert_not_called()
 
     def test_invalid_github_url_never_runs_git(self):
         with mock.patch("repository.subprocess.run") as run:
@@ -102,7 +120,8 @@ class RepositoryConnectionTests(unittest.TestCase):
             self.assertEqual(result["link"], "")
 
     def test_local_sync_uses_saved_source_without_logging_path(self):
-        with temporary_folder() as folder:
+        with temporary_folder() as folder, mock.patch.dict(
+                os.environ, {"CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS": "0"}):
             source = folder / "secret-project-name"
             source.mkdir()
             index = folder / "data" / "local__abc"
@@ -117,6 +136,22 @@ class RepositoryConnectionTests(unittest.TestCase):
                 sync.sync_once()
             build.assert_called_once_with(str(source), client=None)
             self.assertNotIn(str(source), output.getvalue())
+
+    def test_local_sync_refreshes_index_after_source_changes(self):
+        with temporary_folder() as folder, mock.patch.dict(
+                os.environ, {"CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS": "0"}):
+            source = folder / "project"
+            commit(source, {"main.py": "def before_refresh():\n    return 1\n"})
+            repo = repository.connect_local_repository(str(source), client=FakeClient())
+            (source / "main.py").write_text(
+                "def after_refresh():\n    return 2\n", encoding="utf-8")
+
+            sync.sync_once(client=FakeClient())
+
+            chunks, _, _ = search.load_index(repo)
+            source_text = "\n".join(chunk["text"] for chunk in chunks)
+            self.assertIn("after_refresh", source_text)
+            self.assertNotIn("before_refresh", source_text)
 
     def test_local_sync_respects_disabled_access(self):
         with temporary_folder() as folder, mock.patch.dict(
@@ -133,6 +168,31 @@ class RepositoryConnectionTests(unittest.TestCase):
                 sync.sync_once()
             build.assert_not_called()
             self.assertIn("unavailable", output.getvalue())
+
+    def test_github_sync_reindexes_and_records_new_revision(self):
+        with temporary_folder() as folder:
+            index = folder / "data" / "owner__demo"
+            index.mkdir(parents=True)
+            meta_file = index / "meta.json"
+            meta_file.write_text(json.dumps({
+                "source_type": "github",
+                "url": "https://github.com/owner/demo",
+                "commit": "old",
+            }), encoding="utf-8")
+
+            def reindex(url, client=None):
+                self.assertEqual(url, "https://github.com/owner/demo")
+                meta = json.loads(meta_file.read_text(encoding="utf-8"))
+                meta["commit"] = "new"
+                meta_file.write_text(json.dumps(meta), encoding="utf-8")
+
+            with mock.patch("sync.build_index", side_effect=reindex), \
+                    mock.patch("sync.summarise", return_value="Summary"):
+                sync.sync_once(client=FakeClient())
+
+            self.assertTrue((index / "changes.md").exists())
+            self.assertIn("Compare old to new", (index / "changes.md").read_text(
+                encoding="utf-8"))
 
     def test_local_non_git_folder_indexes_source_and_skips_generated_folders(self):
         with temporary_folder() as folder, mock.patch.dict(
