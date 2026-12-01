@@ -25,7 +25,20 @@ empty. Never invent files, functions or behaviour. If the sources do not answer 
 question, set found to false. However, if a source says where the answer can be found, such as a link to an external
 guide, that is a partial answer: set found to true, report the link in a quoted claim,
 and list the rest under 'missing'. Commits, issues and pull requests record history and
-proposals: say so, and never present them as how the current code behaves. Use 'missing' to say what could not be determined."""
+proposals: say so, and never present them as how the current code behaves. Use 'missing' to say what could not be determined.
+
+Each claim must contain exactly one independently checkable fact.
+Do not combine multiple facts into one claim.
+
+A source quote must directly support the entire claim,
+not merely mention the same function or identifier.
+
+If a claim requires connecting information from multiple files,
+provide separate evidence for each relevant part.
+
+Never label a claim as directly supported merely because
+a matching identifier or keyword appears in the source.
+"""
 
 
 class Evidence(BaseModel):
@@ -73,6 +86,8 @@ def check(claim, sources):
             first, last = found
             if "url" in chunk:  # commit or issue: link to the page itself
                 citation = {"label": chunk["path"], "link": chunk["url"]}
+            elif not chunk["base"]:
+                citation = {"label": f"{chunk['path']}:{first}-{last}", "link": ""}
             else:
                 citation = {"label": f"{chunk['path']}:{first}-{last}",
                             "link": f"{chunk['base']}#L{first}-L{last}"}
@@ -103,9 +118,20 @@ def ask(repo, question, language="English", client=None):
     result = response.output_parsed
     if result is None:
         raise RuntimeError("The model returned no structured answer. Try again.")
-    claims = [check(c, sources) for c in result.claims] if result.found else []
-    return {"found": bool(claims), "claims": claims, "missing": result.missing,
-            "sources": sources}
+    claims = (
+        [check(c, sources) for c in result.claims]
+        if result.found else []
+    )
+    # A repository answer is considered found only when
+    # at least one claim has matching source evidence.
+    found = any(claim["verified"] for claim in claims)
+
+    return {
+        "found": found,
+        "claims": claims,
+        "missing": result.missing,
+        "sources": sources
+    }
 
 
 if __name__ == "__main__":

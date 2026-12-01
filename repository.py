@@ -1,0 +1,96 @@
+"""Validation and connection helpers for user-provided repositories."""
+import hashlib
+import os
+import re
+import subprocess
+from pathlib import Path
+from urllib.parse import urlsplit
+
+
+_REPOSITORY_PART = re.compile(r"[A-Za-z0-9_.-]+")
+
+
+def local_folders_enabled():
+    return os.getenv("CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS", "").lower() not in {
+        "1", "true", "yes"
+    }
+
+
+def validate_local_folder(value):
+    if not value or not value.strip():
+        raise ValueError("Enter a folder path.")
+    try:
+        folder = Path(value).expanduser().resolve(strict=True)
+        if not folder.is_dir():
+            raise ValueError
+        with os.scandir(folder) as entries:
+            next(entries, None)
+    except (OSError, RuntimeError, ValueError):
+        raise ValueError("The folder does not exist, is not a directory, or is unreadable.") from None
+    return folder
+
+
+def local_repository_id(folder):
+    canonical = os.path.normcase(str(Path(folder).resolve()))
+    fingerprint = hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
+    return f"local__{fingerprint}"
+
+
+def validate_github_url(value):
+    try:
+        parsed = urlsplit(value.strip())
+        path = parsed.path.strip("/").split("/")
+        if (parsed.scheme != "https" or parsed.netloc.lower() != "github.com"
+                or parsed.username or parsed.password or parsed.query or parsed.fragment
+                or len(path) != 2):
+            raise ValueError
+        owner, name = path
+        if name.endswith(".git"):
+            name = name[:-4]
+        if (not owner or not name or owner in (".", "..") or name in (".", "..")
+                or not _REPOSITORY_PART.fullmatch(owner)
+                or not _REPOSITORY_PART.fullmatch(name)):
+            raise ValueError
+    except (AttributeError, ValueError):
+        raise ValueError("Enter a GitHub URL in the form https://github.com/owner/repository.") from None
+    return f"https://github.com/{owner}/{name}"
+
+
+def connect_github_repository(value, client=None):
+    url = validate_github_url(value)
+    try:
+        subprocess.run(["git", "ls-remote", url, "HEAD"], check=True,
+                       capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        raise ValueError(
+            "GitHub could not access this repository. Check the URL and your Git credentials."
+        ) from None
+
+    from ingest import build_index
+
+    try:
+        build_index(url, client=client)
+    except SystemExit as error:
+        raise ValueError(str(error)) from None
+    owner, name = url.removeprefix("https://github.com/").split("/")
+    return f"{owner}__{name}"
+
+
+def connect_local_repository(value, client=None):
+    if not local_folders_enabled():
+        raise ValueError("Local folder access is disabled by this deployment.")
+    folder = validate_local_folder(value)
+
+    from ingest import build_local_index
+
+    try:
+        return build_local_index(folder, client=client)
+    except SystemExit as error:
+        raise ValueError(str(error)) from None
+
+
+def repository_label(repo, meta):
+    if meta.get("source_type") == "local":
+        name = meta.get("name") or "connected folder"
+        return f"Local folder: {name}"
+    return repo

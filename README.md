@@ -18,6 +18,8 @@ Built for HackIndia, topic: *The Codebase Whisperer*.
 - **Onboarding guides:** tailored to experience and goal, with key modules and open issues.
 - **GitHub actions through MCP:** new issues and draft pull requests, with explicit approval.
 - **Multiple repositories and answer languages:** English, Hindi, Tamil, Telugu and Bengali can be selected.
+- **Bring your own repository:** connect a local project folder or a public/private GitHub repository from the sidebar. Each source gets its own index.
+- **Local folder safety:** local paths are read only by the machine running Streamlit; a hosted app cannot access a visitor's computer.
 
 ## How it works
 
@@ -95,11 +97,15 @@ Repeat with another URL to add more repositories.
 python -m streamlit run app.py --server.address localhost
 ```
 
+In the sidebar, choose **Local Folder** to index a readable project directory on the machine running Streamlit, or **GitHub Repository** to connect a repository URL. Git uses credentials already configured on that machine for private repositories. Local folder indexes can be refreshed with `python sync.py`; their source paths are stored locally for syncing and are not printed in sync output.
+
+On hosted Streamlit, the local-folder option can only access the host's filesystem, never the visitor's computer. Disable it for a deployment with `CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS=1` and use GitHub connections instead.
+
 | Page | What you can do |
 |---|---|
-| **app** | Ask questions and open the cited lines |
-| **Onboarding** | Create and download a personalised guide |
-| **Actions** | Draft, review, approve and run a GitHub action |
+| **app** | Connect/switch repositories, ask questions and open the cited lines |
+| **Onboarding** | Create and download a personalised guide for an indexed repository |
+| **Actions** | Draft, review, approve and run a GitHub action for a GitHub-backed index |
 
 ### 3. Keep it up to date
 

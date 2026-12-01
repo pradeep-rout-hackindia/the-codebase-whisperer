@@ -84,6 +84,8 @@ def search(repo, question, k=5, client=None, mode="hybrid", expand=0, history=0,
     picked = rank(chunks, vectors, code, question, query, mode, tuning)[:k]
     if expand:
         picked += called_functions(chunks, picked, expand)
+        # Follow Java dependencies across files.
+        picked += called_java_types(chunks, picked, expand)
     if history:
         past = [i for i, c in enumerate(chunks) if c["kind"] in HISTORY]
         if re.search(r"\b(recent|recently|latest|newest|last)\b", question.lower()):
@@ -94,7 +96,9 @@ def search(repo, question, k=5, client=None, mode="hybrid", expand=0, history=0,
     results = []
     for i in picked:
         c = chunks[i]
-        if "url" in c:
+        if meta.get("source_type") == "local":
+            base = link = ""
+        elif "url" in c:
             base = link = c["url"]
         else:
             base = f"{meta['url']}/blob/{meta['commit']}/{c['path']}"
@@ -154,6 +158,94 @@ def called_functions(chunks, picked, limit):
                 queue.append(matches[0])
     return added
 
+
+def called_java_types(chunks, picked, limit):
+    """
+    Follow Java type references across files.
+
+    Example:
+    OwnerController -> OwnerService -> OwnerRepository
+
+    Uses only types actually found in the indexed repository.
+    """
+    from collections import defaultdict
+
+    by_owner = defaultdict(list)
+    type_owner = {}
+
+    for i, chunk in enumerate(chunks):
+        if chunk.get("language") != "java":
+            continue
+
+        symbol = chunk.get("symbol", "")
+        if not symbol:
+            continue
+
+        owner = symbol.split(".")[0]
+        by_owner[owner].append(i)
+
+        if chunk.get("kind") == "class":
+            simple_name = symbol.split(".")[-1]
+            type_owner[simple_name] = owner
+
+    added = []
+    seen = set(picked)
+    queue = list(picked)
+
+    for index in queue:
+        if len(added) >= limit:
+            break
+
+        chunk = chunks[index]
+
+        if chunk.get("language") != "java":
+            continue
+
+        if chunk["path"].startswith("tests/"):
+            continue
+
+        current_owner = chunk.get("symbol", "").split(".")[0]
+
+        # Find references to classes that exist in this repository.
+        names = re.findall(
+            r"\b[A-Z][A-Za-z0-9_]*\b",
+            chunk["text"]
+        )
+
+        for name in dict.fromkeys(names):
+            target_owner = type_owner.get(name)
+
+            if not target_owner or target_owner == current_owner:
+                continue
+
+            if target_owner not in by_owner:
+                continue
+
+            # Prefer the target class declaration/header.
+            candidates = sorted(
+                by_owner[target_owner],
+                key=lambda i: (
+                    chunks[i].get("kind") != "class",
+                    chunks[i]["start"]
+                )
+            )
+
+            # Include a small number of relevant chunks.
+            for candidate in candidates[:3]:
+                if candidate in seen:
+                    continue
+
+                seen.add(candidate)
+                added.append(candidate)
+                queue.append(candidate)
+
+                if len(added) >= limit:
+                    break
+
+            if len(added) >= limit:
+                break
+
+    return added
 
 if __name__ == "__main__":
     if len(sys.argv) != 3:

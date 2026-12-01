@@ -1,4 +1,5 @@
 """Draft, review, approve and run GitHub actions."""
+import json
 from pathlib import Path
 
 import streamlit as st
@@ -17,11 +18,18 @@ except ValueError as error:
     st.stop()
 st.info(f"Changes go only to **{target['owner']}/{target['repo']}**, and only after you approve.")
 
-repos = sorted(p.parent.name for p in Path("data").glob("*/meta.json"))
+repos = []
+for meta_file in sorted(Path("data").glob("*/meta.json")):
+    meta = json.loads(meta_file.read_text(encoding="utf-8"))
+    if meta.get("source_type", "github") != "local":
+        repos.append(meta_file.parent.name)
 if not repos:
-    st.warning("No repository indexed yet.")
+    st.warning("No GitHub repository indexed yet. Local folders can be used for chat and onboarding.")
     st.stop()
-repo = st.selectbox("Use code from", repos)
+active_repo = st.session_state.get("active_repository")
+index = repos.index(active_repo) if active_repo in repos else 0
+repo = st.selectbox("Use code from", repos, index=index, key="actions_repository")
+st.session_state["active_repository"] = repo
 kind = st.radio("Action", ["Issue", "Pull request"], horizontal=True)
 request = st.text_area("What should it be about?")
 

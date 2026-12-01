@@ -5,7 +5,7 @@
 """
 import argparse
 import hashlib
-import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -16,12 +16,19 @@ from openai import OpenAI
 from chunker import chunk_file, failures
 from history import commit_chunks, issue_chunks
 from redact import redact
+from repository import local_repository_id, validate_local_folder
 from store import read_index, save_index
 
 MODEL = "text-embedding-3-small"
 PRICE_PER_MILLION = 0.02
 # Every readable text file is indexed, except these.
-SKIP_FOLDERS = {"node_modules", "vendor", "dist", "build", "target", "__pycache__"}
+SKIP_FOLDERS = {
+    ".git", ".hg", ".svn", ".venv", "venv", "env", "node_modules", "vendor",
+    "dist", "build", "target", "bin", "obj", ".gradle", "__pycache__",
+    ".tox", ".nox", ".mypy_cache", ".pytest_cache", ".ruff_cache", ".cache",
+    "site-packages", "__pypackages__", "coverage", "htmlcov", ".next", ".nuxt",
+    ".turbo",
+}
 SKIP_ENDINGS = (".lock", ".min.js", ".min.css", ".map", ".svg")
 SKIP_NAMES = {"package-lock.json", "pnpm-lock.yaml", "go.sum"}
 # Likely secrets are never sent to the model.
@@ -53,25 +60,57 @@ def sync(url):
 
 
 def wanted(path):
-    parts = path.lower().split("/")
+    parts = path.replace("\\", "/").lower().split("/")
     name = parts[-1]
     return not (set(parts[:-1]) & SKIP_FOLDERS or name in SKIP_NAMES
                 or name.endswith(SKIP_ENDINGS + SECRET_ENDINGS)
                 or name.startswith(SECRET_STARTS))
 
 
-def collect_chunks(folder):
+def local_paths(folder):
+    for root, directories, files in os.walk(folder, followlinks=False):
+        directories.sort()
+        files.sort()
+        relative = Path(root).relative_to(folder)
+        directories[:] = [
+            name for name in directories
+            if not (Path(root) / name).is_symlink()
+            and wanted((relative / name).as_posix() + "/placeholder")
+        ]
+        for name in files:
+            path = relative / name
+            if wanted(path.as_posix()):
+                yield path.as_posix()
+
+
+def collect_chunks(folder, include_untracked=False):
     chunks, redacted = [], 0
     failures.clear()
-    for path in git("ls-files", "-z", cwd=folder).split("\0"):
-        file = folder / path
+    try:
+        arguments = ["ls-files", "-z"]
+        if include_untracked:
+            arguments += ["--cached", "--others", "--exclude-standard"]
+        paths = git(*arguments, cwd=folder).split("\0")
+    except subprocess.CalledProcessError:
+        if not include_untracked:
+            raise
+        paths = local_paths(folder)
+
+    root = Path(folder).resolve()
+    for path in paths:
+        if not path or not wanted(path):
+            continue
+        file = root / path
         if not path or file.is_symlink() or not file.is_file():
             continue
-        if not wanted(path) or file.stat().st_size > MAX_FILE_BYTES:
+        try:
+            if not file.resolve().is_relative_to(root) or file.stat().st_size > MAX_FILE_BYTES:
+                continue
+        except OSError:
             continue
         try:
             source = file.read_text(encoding="utf-8")
-        except UnicodeDecodeError:
+        except (OSError, UnicodeDecodeError):
             continue  # binary, or text that is not UTF-8
         if "\0" in source:
             continue
@@ -119,9 +158,33 @@ def build_index(url, client=None, dry_run=False):
     chunks = collect_chunks(folder)
     if not chunks:
         raise SystemExit("No supported files found in this repository.")
-    out = Path("data") / repo_name(url)
-    repo_url = url.rstrip("/").removesuffix(".git")
-    history = collect_history(folder, repo_url, out)
+    history = collect_history(folder, url.rstrip("/").removesuffix(".git"),
+                              Path("data") / repo_name(url))
+    return _build_index(folder, repo_name(url), url.rstrip("/").removesuffix(".git"),
+                        commit, history, client=client, dry_run=dry_run, chunks=chunks)
+
+
+def build_local_index(path, client=None, dry_run=False):
+    folder = validate_local_folder(str(path))
+    repo = local_repository_id(folder)
+    chunks = collect_chunks(folder, include_untracked=True)
+    snapshot = hashlib.sha1()
+    for chunk in chunks:
+        snapshot.update(embed_input(chunk).encode("utf-8"))
+        snapshot.update(b"\0")
+    commit = snapshot.hexdigest()
+    _build_index(folder, repo, "", commit, [], client=client, dry_run=dry_run,
+                 local_path=folder, chunks=chunks)
+    return repo
+
+
+def _build_index(folder, repo, repo_url, commit, history, client=None, dry_run=False,
+                 local_path=None, chunks=None):
+    if chunks is None:
+        chunks = collect_chunks(folder, include_untracked=local_path is not None)
+    if not chunks:
+        raise SystemExit("No supported files found in this repository.")
+    out = Path("data") / repo
     print(f"History  : {sum(c['kind'] == 'commit' for c in history)} commits, "
           f"{sum(c['kind'] != 'commit' for c in history)} issues and pull requests")
     files = len({c["path"] for c in chunks})
@@ -149,7 +212,11 @@ def build_index(url, client=None, dry_run=False):
             print(f"Embedded {i + len(batch)}/{len(new)}")
 
     vectors = np.stack([cache[c["hash"]] for c in chunks])
-    save_index(out, chunks, vectors, {"url": repo_url, "commit": commit})
+    meta = {"url": repo_url, "commit": commit,
+            "source_type": "local" if local_path is not None else "github"}
+    if local_path is not None:
+        meta.update({"local_path": str(local_path), "name": local_path.name})
+    save_index(out, chunks, vectors, meta)
     print(f"Index saved to {out}")
 
 

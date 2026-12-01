@@ -44,15 +44,19 @@ SECTIONS = [("overview", "What this project does"), ("architecture", "How it fit
 
 
 def with_links(chunk, meta):
-    base = f"{meta['url']}/blob/{meta['commit']}/{chunk['path']}"
-    return {**chunk, "base": base, "link": f"{base}#L{chunk['start']}-L{chunk['end']}"}
+    base = ("" if meta.get("source_type") == "local"
+            else f"{meta['url']}/blob/{meta['commit']}/{chunk['path']}")
+    link = f"{base}#L{chunk['start']}-L{chunk['end']}" if base else ""
+    return {**chunk, "base": base, "link": link}
 
 
 def core_files(chunks):
     files = {}
     for c in chunks:
         path = PurePosixPath(c["path"])
-        if path.suffix == ".py" and c["kind"] not in HISTORY and not set(path.parts[:-1]) & set(NOT_CORE):
+        if path.suffix in (".py", ".java") \
+        and c["kind"] not in HISTORY \
+        and not set(path.parts[:-1]) & set(NOT_CORE):
             files.setdefault(c["path"], []).append(c)
     return files
 
@@ -113,7 +117,8 @@ def todo_notes(chunks, meta, limit=5):
             for number, line in enumerate(c["text"].split("\n"), c["start"]):
                 if re.search(r"#\s*(TODO|FIXME)\b", line):
                     base = with_links(c, meta)["base"]
-                    notes.append({"label": f"{c['path']}:{number}", "link": f"{base}#L{number}",
+                    notes.append({"label": f"{c['path']}:{number}",
+                                  "link": f"{base}#L{number}" if base else "",
                                   "text": line[line.index("#"):].strip()})
     return notes[:limit]
 
@@ -140,7 +145,9 @@ def pick_sources(repo, chunks, meta, modules, interest, client):
 
 
 def cited(claim):
-    links = " · ".join(f"[{c['label']}]({c['link']})" for c in claim["citations"])
+    links = " · ".join(
+        f"[{c['label']}]({c['link']})" if c["link"] else c["label"]
+        for c in claim["citations"])
     if claim["verified"]:
         return f"- ✅ {claim['text']}  \n  {links}"
     return f"- ⚠️ **Assumption:** {claim['text']}"
@@ -164,8 +171,12 @@ def build_guide(repo, level="Some experience", interest="Fix bugs", language="En
     if guide is None:
         raise RuntimeError("The model returned no guide. Try again.")
 
-    out = [f"# Onboarding guide: {meta['url'].split('github.com/')[-1]}",
-           f"For: {level} · Goal: {interest} · Commit `{meta['commit'][:10]}`",
+    title = (f"Local folder: {meta.get('name', 'connected folder')}"
+             if meta.get("source_type") == "local"
+             else meta["url"].split("github.com/")[-1])
+    revision = "Snapshot" if meta.get("source_type") == "local" else "Commit"
+    out = [f"# Onboarding guide: {title}",
+           f"For: {level} · Goal: {interest} · {revision} `{meta['commit'][:10]}`",
            "✅ means the quoted text exists at the link. It does not prove the explanation."]
     for field, title in SECTIONS:
         claims = [check(c, sources) for c in getattr(guide, field)]
@@ -176,7 +187,8 @@ def build_guide(repo, level="Some experience", interest="Fix bugs", language="En
              "|---|---|---|---|"]
     for m in modules:
         link = f"{meta['url']}/blob/{meta['commit']}/{m['path']}"
-        table.append(f"| [{m['path']}]({link}) | {m['lines']} | {m['used_by']} | "
+        name = f"[{m['path']}]({link})" if meta.get("source_type") != "local" else f"`{m['path']}`"
+        table.append(f"| {name} | {m['lines']} | {m['used_by']} | "
                      f"{', '.join(f'`{n}`' for n in m['main'])} |")
     out.append("\n".join(table) if modules else
                "## Key modules\nThe module table is currently available for Python only.")
@@ -195,7 +207,8 @@ def build_guide(repo, level="Some experience", interest="Fix bugs", language="En
     todos = todo_notes(chunks, meta)
     if todos:
         lines.append("\nNotes left in the code (check with maintainers before working on them):")
-        lines += [f"- [{t['label']}]({t['link']}): `{t['text']}`" for t in todos]
+        lines += [f"- [{t['label']}]({t['link']}): `{t['text']}`" if t["link"]
+                  else f"- {t['label']}: `{t['text']}`" for t in todos]
     lines.append("\nIssue status is as of the last sync. Check each issue is still free.")
     out.append("\n".join(lines))
     if guide.missing:

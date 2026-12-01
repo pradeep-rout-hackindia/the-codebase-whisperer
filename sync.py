@@ -13,8 +13,9 @@ from pathlib import Path
 from dotenv import load_dotenv
 from openai import OpenAI
 
-from ingest import build_index, git, repo_name
+from ingest import build_index, build_local_index, git, repo_name
 from redact import redact
+from repository import local_folders_enabled
 
 INSTRUCTIONS = """Summarise these Git changes for a developer new to the project: what
 changed, which modules are affected and what to watch out for. Be brief and use only
@@ -35,6 +36,18 @@ def summarise(folder, old, new, client=None):
 def sync_once(client=None):
     for meta_file in sorted(Path("data").glob("*/meta.json")):
         meta = json.loads(meta_file.read_text(encoding="utf-8"))
+        if meta.get("source_type") == "local":
+            if not local_folders_enabled():
+                print("\nLocal folder sync is unavailable in this deployment.")
+                continue
+            try:
+                build_local_index(meta["local_path"], client=client)
+            except (Exception, SystemExit):
+                print("\nLocal folder sync failed.")
+            else:
+                print("\nLocal folder index refreshed.")
+            continue
+
         url, old = meta["url"], meta["commit"]
         print(f"\n[{datetime.now():%H:%M}] {url}")
         try:

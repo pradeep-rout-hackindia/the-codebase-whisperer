@@ -11,6 +11,7 @@ import search
 import store
 
 from .helpers import FakeClient, commit, quietly, temporary_folder
+from search import called_java_types
 
 TOKEN = "github_" + "pat_" + "Z9y8" * 8
 
@@ -81,3 +82,48 @@ class IngestTests(unittest.TestCase):
 
             found = search.search("owner__demo", "hello", k=3, mode="keyword")
             self.assertEqual(found[0]["path"], "app.py")
+
+
+class JavaRelationshipTests(unittest.TestCase):
+
+    def test_java_relationship_expansion(self):
+        chunks = [
+            {
+                "path": "OwnerController.java",
+                "language": "java",
+                "kind": "class",
+                "symbol": "OwnerController",
+                "start": 1,
+                "text": "class OwnerController { private OwnerService service; }"
+            },
+            {
+                "path": "OwnerService.java",
+                "language": "java",
+                "kind": "class",
+                "symbol": "OwnerService",
+                "start": 1,
+                "text": "class OwnerService { private OwnerRepository repository; }"
+            },
+            {
+                "path": "OwnerService.java",
+                "language": "java",
+                "kind": "function",
+                "symbol": "OwnerService.findOwner",
+                "start": 5,
+                "text": "return repository.findById(id);"
+            },
+            {
+                "path": "OwnerRepository.java",
+                "language": "java",
+                "kind": "class",
+                "symbol": "OwnerRepository",
+                "start": 1,
+                "text": "interface OwnerRepository {}"
+            }
+        ]
+
+        related = search.called_java_types(chunks, [0], 6)
+
+        self.assertIn(1, related)
+        self.assertIn(2, related)
+        self.assertIn(3, related)
