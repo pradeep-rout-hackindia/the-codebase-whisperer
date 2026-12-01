@@ -7,9 +7,11 @@ from dotenv import load_dotenv
 
 from onboard import build_guide
 from repository import repository_label
+from ui_theme import apply_theme
 
 load_dotenv()
 st.set_page_config(page_title="Onboarding guide")
+apply_theme()
 st.title("Onboarding guide")
 
 repos = sorted(p.parent.name for p in Path("data").glob("*/meta.json"))

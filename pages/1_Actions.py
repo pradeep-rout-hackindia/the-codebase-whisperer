@@ -7,9 +7,11 @@ import streamlit as st
 from dotenv import load_dotenv
 
 import actions
+from ui_theme import apply_theme
 
 load_dotenv()
 st.set_page_config(page_title="GitHub actions")
+apply_theme()
 st.title("GitHub actions")
 
 try:

@@ -125,6 +125,16 @@ def indexing_status(indexed, operation=None, refresh_required=False):
     return "Successfully indexed"
 
 
+def indexing_status_tone(status):
+    return {
+        "Successfully indexed": "success",
+        "Refresh required": "warning",
+        "Indexing in progress": "info",
+        "Indexing failed": "error",
+        "Not indexed": "muted",
+    }.get(status, "muted")
+
+
 def source_reference(label, link, number):
     label = str(label or "")
     link = str(link or "")

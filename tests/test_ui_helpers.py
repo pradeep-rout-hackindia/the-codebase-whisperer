@@ -12,6 +12,7 @@ from ui_helpers import (
     answer_markdown,
     create_chat,
     indexing_status,
+    indexing_status_tone,
     migrate_legacy_chats,
     repository_chat_state,
     repository_statistics,
@@ -78,6 +79,13 @@ class RepositoryUiHelperTests(unittest.TestCase):
         self.assertEqual(indexing_status(True, refresh_required=True),
                          "Refresh required")
         self.assertEqual(indexing_status(True, "failed"), "Indexing failed")
+
+    def test_indexing_status_tones_cover_visual_states(self):
+        self.assertEqual(indexing_status_tone("Successfully indexed"), "success")
+        self.assertEqual(indexing_status_tone("Refresh required"), "warning")
+        self.assertEqual(indexing_status_tone("Indexing in progress"), "info")
+        self.assertEqual(indexing_status_tone("Indexing failed"), "error")
+        self.assertEqual(indexing_status_tone("unknown"), "muted")
 
     def test_source_reference_hides_url_and_exposes_it_on_hover(self):
         url = "https://github.com/example/project/blob/main/src/app.py#L3-L5"

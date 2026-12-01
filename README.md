@@ -77,9 +77,18 @@ Create a `.env` file in the project folder. **Never commit it.**
 | `ANSWER_MODEL` | Optional | Default: `gpt-6.1-terra` |
 | `SUMMARY_MODEL` | Optional | Default: `gpt-6-luna` |
 | `CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS` | Local development / deployment | Set to `0` only for a trusted local run; unset or set to `1` to disable local filesystem access |
-| `CODEBASE_WHISPERER_ALLOW_LOCAL_FOLDER_TOGGLE` | Optional | Set to `1` only on a trusted local instance to show the session-scoped Local folders control |
+| `CODEBASE_WHISPERER_ALLOW_LOCAL_FOLDER_TOGGLE` | Optional | Set to `1` only on a trusted local instance to unlock the session-scoped Local folders toggle |
 
-Local-folder access is off when `CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS` is unset. The sidebar's three-dot **Local folders** control is visible but locked by default. To enable its session-only toggle on a trusted local instance, set `CODEBASE_WHISPERER_ALLOW_LOCAL_FOLDER_TOGGLE=1`. Alternatively, set `CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS=0` to retain the existing always-on local opt-in. The built-in Streamlit main menu is not customizable with interactive controls, so the toggle is in the app sidebar. Hosted deployments should leave both variables unset; never expose the toggle on an untrusted deployment.
+Local-folder access is off when `CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS` is unset. The **Local folders** sidebar control is visible but locked by default. On a trusted local instance, set `CODEBASE_WHISPERER_ALLOW_LOCAL_FOLDER_TOGGLE=1` in the project-root `.env` file and restart the Streamlit process once. This is a local app restart, not a redeploy. After startup, enable or disable local-folder access for the current session from the checkbox in the **Local folders** control. Alternatively, set `CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS=0` for the existing always-on opt-in. Hosted deployments should leave both variables unset; never unlock local-folder access on an untrusted deployment.
+
+On Windows PowerShell, you can set the gate for a single run without editing `.env`:
+
+```powershell
+$env:CODEBASE_WHISPERER_ALLOW_LOCAL_FOLDER_TOGGLE = "1"
+python -m streamlit run app.py
+```
+
+Run this from the project folder. If Streamlit is already running, stop it with `Ctrl+C` and start it again after setting the variable.
 
 Check your key:
 
@@ -108,7 +117,7 @@ Open **Connect a repository** in the sidebar, then choose **Local Folder** to in
 
 ### Connect a local folder
 
-For the in-app control, set `CODEBASE_WHISPERER_ALLOW_LOCAL_FOLDER_TOGGLE=1` in the trusted local `.env` and restart Streamlit. Open the sidebar's three-dot **Local folders** menu and enable access for the current session, then open **Connect a repository** and select **Local Folder**. Alternatively, preserve the existing `CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS=0` opt-in. In both cases, enter a directory path readable by the machine running the app. Indexing skips configured dependency/build directories and likely secret files, and redacts likely secrets in indexed text.
+For the in-app control, set `CODEBASE_WHISPERER_ALLOW_LOCAL_FOLDER_TOGGLE=1` in the trusted local project-root `.env` and restart the Streamlit process once (no redeploy is needed for a local run). Open **Local folders** in the sidebar and enable access for the current session, then open **Connect a repository** and select **Local Folder**. Alternatively, set `CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS=0` for the existing always-on opt-in. In either case, enter a directory path readable by the machine running the app. Indexing skips configured dependency/build directories and likely secret files, and redacts likely secrets in indexed text.
 
 ### Connect a GitHub repository
 

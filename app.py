@@ -25,6 +25,7 @@ from ui_helpers import (
     answer_markdown,
     create_chat,
     indexing_status,
+    indexing_status_tone,
     migrate_legacy_chats,
     repository_chat_state,
     repository_statistics,
@@ -32,10 +33,11 @@ from ui_helpers import (
     source_needs_refresh,
     suggested_questions,
 )
+from ui_theme import apply_theme
 
 load_dotenv()
 st.set_page_config(page_title="Codebase Whisperer")
-st.title("Codebase Whisperer")
+apply_theme()
 
 chat_sessions = st.session_state.setdefault("chat_sessions", {})
 active_chat_ids = st.session_state.setdefault("active_chat_ids", {})
@@ -65,7 +67,7 @@ if local_folder_ui_available:
     st.session_state.setdefault(
         "ui_local_folders_enabled", local_folders_enabled())
 with st.sidebar.popover(
-        "Local folders", icon=":material/more_vert:",
+        "Local folders",
         help="Local filesystem access for this Streamlit session"):
     st.caption(
         "Reads files on the machine running Streamlit, not on the browser user's "
@@ -81,32 +83,41 @@ with st.sidebar.popover(
             value=local_folders_enabled(),
             disabled=True)
         st.caption(
-            "This control is locked. A trusted local deployment must set "
-            "CODEBASE_WHISPERER_ALLOW_LOCAL_FOLDER_TOGGLE=1 to enable it.")
+            "Locked. Set `CODEBASE_WHISPERER_ALLOW_LOCAL_FOLDER_TOGGLE=1` on a "
+            "trusted instance to enable the session toggle.")
         local_access_enabled = local_folders_enabled()
 
-st.sidebar.header("Codebase")
+st.sidebar.markdown(
+    '<div class="cw-section-label">REPOSITORY</div>', unsafe_allow_html=True)
 indexing_states = st.session_state.setdefault("indexing_states", {})
 
-with st.sidebar.expander("Connect a repository"):
+connect_expander_label = (
+    "Connect another repository" if initial_repos else "Connect a repository")
+with st.sidebar.expander(
+        connect_expander_label, expanded=not initial_repos):
     connection_type = st.radio(
-        "Connection type", ["Local Folder", "GitHub Repository"])
+        "Connection type", ["Local Folder", "GitHub Repository"],
+        index=0 if local_access_enabled else 1, horizontal=True,
+        format_func=lambda choice: (
+            "🔒 Local Folder (locked)"
+            if choice == "Local Folder" and not local_access_enabled else choice))
     if connection_type == "Local Folder":
         st.caption(
             "The folder is read by the machine running Streamlit, not your browser.")
         if not local_access_enabled:
             if local_folder_ui_available:
-                st.warning(
-                    "Local folder access is off. Enable it from the Local folders "
-                    "three-dot menu for this session. This app can read only files "
-                    "available to the machine running Streamlit.")
+                st.markdown(
+                    '<div class="cw-muted-note">🔒 Local folder access is off. '
+                    'Enable it from the Local folders menu for this session.</div>',
+                    unsafe_allow_html=True)
             else:
-                st.warning(
-                    "Local folder access is disabled. For a trusted local run, unlock "
-                    "the Local folders menu with "
-                    "CODEBASE_WHISPERER_ALLOW_LOCAL_FOLDER_TOGGLE=1 or use the existing "
-                    "CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS=0 setting. Hosted apps "
-                    "cannot access files on your computer.")
+                st.markdown(
+                    '<div class="cw-muted-note">🔒 Local folders are locked. On a '
+                    'trusted local instance, set '
+                    '<code>CODEBASE_WHISPERER_ALLOW_LOCAL_FOLDER_TOGGLE=1</code> to '
+                    'enable the session toggle. Hosted apps cannot access your '
+                    'computer files.</div>',
+                    unsafe_allow_html=True)
         else:
             with st.form("connect_local_folder"):
                 local_path = st.text_input("Project directory path")
@@ -155,7 +166,9 @@ with st.sidebar.expander("Connect a repository"):
             "Public repositories work without credentials. Git credentials on this "
             "machine are used for private repositories.")
         with st.form("connect_github_repository"):
-            github_url = st.text_input("GitHub repository URL")
+            github_url = st.text_input(
+                "GitHub repository URL",
+                placeholder="https://github.com/owner/repo")
             github_submitted = st.form_submit_button("Connect and index")
         if github_submitted:
             repo_id = None
@@ -195,6 +208,7 @@ with st.sidebar.expander("Connect a repository"):
 indexed_repos = sorted(p.parent.name for p in Path("data").glob("*/meta.json"))
 repo = None
 if indexed_repos:
+    repository_expander = st.sidebar.expander("Repository", expanded=False)
     active_repo = st.session_state.get("active_repository")
     if active_repo not in indexed_repos:
         active_repo = indexed_repos[0]
@@ -205,12 +219,12 @@ if indexed_repos:
             name, json.loads((Path("data") / name / "meta.json").read_text(encoding="utf-8")))
         for name in indexed_repos
     }
-    repo = st.sidebar.selectbox(
+    repo = repository_expander.selectbox(
         "Indexed repository", indexed_repos,
         format_func=lambda name: labels[name], key="main_repository")
     st.session_state["active_repository"] = repo
 else:
-    st.sidebar.info("Connect a repository to begin.")
+    st.sidebar.caption("Connect a repository to get started.")
 
 if repo:
     index_folder = Path("data") / repo
@@ -243,16 +257,29 @@ if repo:
         chat_sessions, active_chat_ids, repo)
     active_history = active_chat["messages"] if active_chat else []
 
-    with st.sidebar.expander("⚙️ Repository settings"):
+    with repository_expander.container(key="repository-health-card"):
+        tone = indexing_status_tone(health_status)
+        st.markdown(
+            '<div class="cw-repo-card-header">'
+            f'<div><div class="cw-repo-title">{escape(repository_name)}</div>'
+            f'<div class="cw-repo-source">{escape(source_name)}</div></div>'
+            f'<span class="cw-status-pill cw-status-{tone}">'
+            f'{escape(health_status)}</span></div>',
+            unsafe_allow_html=True)
+        st.markdown(
+            f'<div class="cw-repo-meta">Last indexed · {escape(last_indexed)}</div>'
+            '<div class="cw-stat-grid">'
+            f'<div class="cw-stat-tile"><div class="cw-stat-value">{stats["files"]}</div>'
+            '<div class="cw-stat-label">Indexed files</div></div>'
+            f'<div class="cw-stat-tile"><div class="cw-stat-value">{stats["chunks"]}</div>'
+            '<div class="cw-stat-label">Code chunks</div></div></div>',
+            unsafe_allow_html=True)
+        st.markdown(
+            '<div class="cw-language-line"><strong>Languages</strong> · '
+            f'{escape(", ".join(stats["languages"]) or "Not detected")}</div>',
+            unsafe_allow_html=True)
         language = st.selectbox(
             "Answer language", ["English", "Hindi", "Tamil", "Telugu", "Bengali"])
-        st.markdown(f"**{repository_name}** · {source_name}")
-        st.caption(f"**Indexing status:** {health_status} · "
-                   f"**Last indexed:** {last_indexed}")
-        st.caption(
-            f"{stats['files']} indexed files · {stats['chunks']} code chunks")
-        st.caption(
-            "Languages: " + (", ".join(stats["languages"]) or "Not detected"))
         if st.button("Refresh index", key=f"refresh-index-{repo}"):
             indexing_states[repo] = "indexing"
             status = None
@@ -307,22 +334,17 @@ if repo:
     else:
         st.sidebar.caption("Chats will appear here after your first question.")
 
-    changes = Path("data") / repo / "changes.md"
-    if changes.exists():
-        with st.expander("Recent changes"):
-            st.markdown(changes.read_text(encoding="utf-8"))
+    changes_file = Path("data") / repo / "changes.md"
 else:
     repo_chats = []
     active_chat = None
     active_history = []
     chunks = []
+    changes_file = None
     freshness_cache = st.session_state.setdefault("repository_freshness", {})
-    with st.sidebar.expander("⚙️ Repository settings"):
-        language = st.selectbox(
-            "Answer language", ["English", "Hindi", "Tamil", "Telugu", "Bengali"])
-        st.caption("**Indexing status:** Not indexed")
-        st.caption("**Last indexed:** Not available")
-        st.caption("Connect a repository to see its health.")
+    language = st.sidebar.selectbox(
+        "Answer language", ["English", "Hindi", "Tamil", "Telugu", "Bengali"])
+    st.sidebar.caption("Connect a repository to see its health and ask questions.")
     st.sidebar.subheader("Recent chats")
     st.sidebar.caption("Connect a repository to start chatting.")
 
@@ -331,15 +353,21 @@ def show(reply):
     if not reply["found"]:
         st.info("I couldn't find this in the repository.")
     for claim in reply["claims"]:
-        icon = "✅" if claim["verified"] else "⚠️ **Assumption:**"
-        st.markdown(f"{icon} {claim['text']}")
+        verified = claim["verified"]
+        badge = "Verified" if verified else "Assumption"
+        badge_class = "cw-claim-verified" if verified else "cw-claim-assumption"
+        claim_text = escape(str(claim["text"]))
+        st.markdown(
+            f'<span class="cw-claim-badge {badge_class}">{badge}</span> '
+            f'{claim_text}',
+            unsafe_allow_html=True)
         references = " · ".join(
             source_reference(c["label"], c["link"], index)
             for index, c in enumerate(claim["citations"], 1))
         if references:
             st.markdown(references, unsafe_allow_html=True)
     if reply["missing"]:
-        st.caption(f"Not determined: {reply['missing']}")
+        st.caption(f"Not determined: {escape(str(reply['missing']))}")
     with st.expander("Sources"):
         for index, source in enumerate(reply["sources"], 1):
             label = source["path"]
@@ -361,29 +389,63 @@ def answer_actions(question, reply, file_name, key):
             key=f"{key}-download")
 
 
-for history_index, (question, reply) in enumerate(active_history):
-    st.chat_message("user").write(question)
-    with st.chat_message("assistant"):
-        show(reply)
-        chat_id = active_chat["id"] if active_chat else "none"
-        answer_actions(
-            question, reply, f"answer-{repo}-{chat_id}-{history_index + 1}.md",
-            f"answer-options-{repo}-{chat_id}-{history_index}")
+def suggestion_grid(suggestions, repository):
+    selected = None
+    columns = st.columns(2)
+    for index, suggestion in enumerate(suggestions):
+        if columns[index % 2].button(
+                suggestion, key=f"suggest-{repository}-{index}"):
+            selected = suggestion
+    return selected
 
+
+suggested_question = None
 if repo:
-    suggested_question = None
-    with st.expander("Suggested questions"):
-        suggestion_columns = st.columns(2)
-        for index, suggestion in enumerate(suggested_questions(chunks)):
-            if suggestion_columns[index % 2].button(
-                    suggestion, key=f"suggest-{repo}-{index}"):
-                suggested_question = suggestion
+    suggestions = suggested_questions(chunks)
+    if not active_history:
+        st.markdown(
+            '<section class="cw-empty-state">'
+            '<p class="cw-eyebrow">ASK THE CODE</p>'
+            f'<h1 class="cw-empty-heading">What do you want to know about '
+            f'{escape(repository_name)}?</h1>'
+            f'<p class="cw-empty-support">Ask a question about '
+            f'{stats["chunks"]} indexed code chunks.</p></section>',
+            unsafe_allow_html=True)
+        suggested_question = suggestion_grid(suggestions, repo)
+    else:
+        st.markdown(
+            f'<div class="cw-chat-heading">{escape(active_chat["title"])}</div>',
+            unsafe_allow_html=True)
+        for history_index, (question, reply) in enumerate(active_history):
+            with st.chat_message("user", avatar=":material/person:"):
+                st.markdown(
+                    f'<div class="cw-user-bubble">{escape(question)}</div>',
+                    unsafe_allow_html=True)
+            with st.chat_message("assistant", avatar=":material/code_blocks:"):
+                show(reply)
+                chat_id = active_chat["id"] if active_chat else "none"
+                answer_actions(
+                    question, reply,
+                    f"answer-{repo}-{chat_id}-{history_index + 1}.md",
+                    f"answer-options-{repo}-{chat_id}-{history_index}")
+        with st.expander("Suggested questions", expanded=False):
+            suggested_question = suggestion_grid(suggestions, repo)
 
+    if changes_file and changes_file.exists():
+        with st.expander("Recent changes"):
+            st.markdown(changes_file.read_text(encoding="utf-8"))
+    st.markdown(
+        f'<div class="cw-composer-meta"><span class="cw-repo-name">'
+        f'{escape(repository_name)}</span> · Answer language: {escape(language)}</div>',
+        unsafe_allow_html=True)
     question = st.chat_input("Ask about this codebase")
     question = question or suggested_question
     if question:
-        st.chat_message("user").write(question)
-        with st.chat_message("assistant"):
+        with st.chat_message("user", avatar=":material/person:"):
+            st.markdown(
+                f'<div class="cw-user-bubble">{escape(question)}</div>',
+                unsafe_allow_html=True)
+        with st.chat_message("assistant", avatar=":material/code_blocks:"):
             try:
                 with st.spinner("Reading the code..."):
                     reply = ask(repo, question, language)
@@ -398,3 +460,23 @@ if repo:
                 repo_chats.remove(active_chat)
                 repo_chats.append(active_chat)
                 st.rerun()
+else:
+    st.markdown(
+        '<section class="cw-empty-state">'
+        '<p class="cw-eyebrow">GET STARTED</p>'
+        '<h1 class="cw-empty-heading">Point me at a codebase.</h1>'
+        '<p class="cw-empty-support">Connect and index a repository to begin asking '
+        'questions.</p>'
+        '<div class="cw-steps">'
+        '<div class="cw-step-card"><div class="cw-step-number">01</div>'
+        '<div class="cw-step-title">Connect</div>'
+        '<div class="cw-step-description">Choose a local folder or GitHub repository.</div></div>'
+        '<div class="cw-step-card"><div class="cw-step-number">02</div>'
+        '<div class="cw-step-title">Index</div>'
+        '<div class="cw-step-description">Build a searchable codebase index.</div></div>'
+        '<div class="cw-step-card"><div class="cw-step-number">03</div>'
+        '<div class="cw-step-title">Ask</div>'
+        '<div class="cw-step-description">Ask questions and inspect cited sources.</div></div>'
+        '</div></section>',
+        unsafe_allow_html=True)
+    st.chat_input("Connect a repository to start asking", disabled=True)
