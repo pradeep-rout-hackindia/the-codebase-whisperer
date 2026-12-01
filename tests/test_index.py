@@ -11,7 +11,6 @@ import search
 import store
 
 from .helpers import FakeClient, commit, quietly, temporary_folder
-from search import called_java_types
 
 TOKEN = "github_" + "pat_" + "Z9y8" * 8
 
