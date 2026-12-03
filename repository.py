@@ -107,3 +107,14 @@ def repository_label(repo, meta):
         name = meta.get("name") or "connected folder"
         return f"Local folder: {name}"
     return repo
+
+
+def remove_repository(repo):
+    """Remove only this app's saved index; leave all source and checkout folders intact."""
+    index_root = Path("data").resolve()
+    index_folder = (index_root / repo).resolve(strict=True)
+    if index_folder.parent != index_root or index_folder == index_root:
+        raise ValueError("The selected index folder is outside the data directory.")
+    import shutil
+
+    shutil.rmtree(index_folder)

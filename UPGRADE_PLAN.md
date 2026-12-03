@@ -8,7 +8,7 @@ Reviewed at commit `a4ae198` on 29 November 2026. Submission closes at 00:00 IST
 
 ```
 ingest.py -> chunker.py + history.py -> data/<repo>/ (chunks.jsonl, vectors.npy, meta.json)
-search.py (embeddings + BM25 + rank fusion) -> answer.py (quote check) -> app.py
+search.py (embeddings + BM25 + rank fusion) -> answer.py (quote check) -> Chat.py
                                             -> onboard.py, actions.py (GitHub MCP, approval)
 sync.py re-runs ingestion; evaluate.py and tune.py measure search
 ```

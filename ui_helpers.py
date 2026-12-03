@@ -135,17 +135,19 @@ def indexing_status_tone(status):
     }.get(status, "muted")
 
 
-def source_reference(label, link, number):
+def source_reference(label, link, number=None):
     label = str(label or "")
     link = str(link or "")
     if link.startswith("https://"):
         safe_link = escape(link, quote=True)
+        safe_label = escape(label)
         return (
-            f'<a href="{safe_link}" title="{safe_link}" target="_blank" '
-            f'rel="noopener noreferrer">Source {number}</a>')
+            f'<a class="cw-source-ref" href="{safe_link}" '
+            f'title="{safe_label}" target="_blank" '
+            f'rel="noopener noreferrer">{safe_label}</a>')
     return (
-        f'<span title="{escape(label, quote=True)}">'
-        f'Local source {number}</span>')
+        f'<span class="cw-source-ref" title="{escape(label, quote=True)}">'
+        f'{escape(label)}</span>')
 
 
 def source_needs_refresh(repo, meta, meta_file, chunks):
@@ -205,8 +207,11 @@ def source_needs_refresh(repo, meta, meta_file, chunks):
 
 def answer_markdown(question, reply):
     claims = reply.get("claims", [])
-    verified = [claim for claim in claims if claim.get("verified")]
-    assumptions = [claim for claim in claims if not claim.get("verified")]
+    supported = [claim for claim in claims if claim.get("status") == "quote_found"
+                 or ("status" not in claim and claim.get("verified"))]
+    inferred = [claim for claim in claims if claim.get("status") == "inference"
+                or ("status" not in claim and not claim.get("verified"))]
+    unknown = [claim for claim in claims if claim.get("status") == "unknown"]
 
     def format_claim(claim, label_type=False):
         citations = []
@@ -215,8 +220,12 @@ def answer_markdown(question, reply):
             citations.append(f"[{label}]({link})" if link else label)
         suffix = f" — {'; '.join(citations)}" if citations else ""
         prefix = ""
-        if label_type:
-            prefix = "**Verified:** " if claim.get("verified") else "**Assumption/inference:** "
+        status = claim.get("status")
+        if label_type and (status == "inference" or
+                           (status is None and not claim.get("verified"))):
+            prefix = "**Inferred from code:** "
+        elif label_type and status == "unknown":
+            prefix = "**Not established:** "
         return f"- {prefix}{claim['text']}{suffix}"
 
     lines = [
@@ -225,21 +234,35 @@ def answer_markdown(question, reply):
         "## Original question",
         question,
         "",
-        "## Generated answer",
+        "## Summary",
+        reply.get("summary") or next(
+            (claim["text"] for claim in claims
+             if claim.get("status") == "quote_found" or
+             ("status" not in claim and claim.get("verified"))),
+            "No answer was established from the retrieved code."),
+        "",
+        "## Execution flow",
     ]
     lines.extend(format_claim(claim, label_type=True) for claim in claims)
     if not claims:
         lines.append("No supported answer was found.")
 
-    lines += ["", "## Verified claims"]
-    lines.extend(format_claim(claim) for claim in verified)
-    if not verified:
+    lines += ["", "## Quote found"]
+    lines.extend(format_claim(claim) for claim in supported)
+    if not supported:
         lines.append("- None.")
 
-    lines += ["", "## Assumptions or inferences"]
-    lines.extend(format_claim(claim) for claim in assumptions)
-    if not assumptions:
+    lines += ["", "## Inferred from code"]
+    lines.extend(format_claim(claim) for claim in inferred)
+    if not inferred:
         lines.append("- None.")
+
+    lines += ["", "## Not established"]
+    lines.extend(format_claim(claim) for claim in unknown)
+    if reply.get("missing"):
+        lines.append(reply["missing"])
+    if not unknown and not reply.get("missing"):
+        lines.append("No additional limits were reported.")
 
     lines += ["", "## Sources"]
     sources = reply.get("sources", [])
@@ -252,6 +275,4 @@ def answer_markdown(question, reply):
     if not sources:
         lines.append("- None.")
 
-    lines += ["", "## Information not determined",
-              reply.get("missing") or "No additional missing information was reported."]
     return "\n".join(lines) + "\n"

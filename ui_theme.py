@@ -9,20 +9,20 @@ _LOGO_PATH = Path(__file__).parent / "assets" / "logo.svg"
 _CSS = """
 <style>
 :root {
-  --cw-bg: #0F1115;
-  --cw-sidebar: #12151B;
-  --cw-raised: #1D222C;
-  --cw-border: #262B35;
-  --cw-input-border: #2A303C;
-  --cw-text: #E8EAEE;
-  --cw-secondary: #A8B0BF;
-  --cw-muted: #9AA3B2;
-  --cw-accent: #7DD3C0;
-  --cw-on-accent: #0B1512;
+  --cw-bg: #0B1220;
+  --cw-sidebar: #0F1726;
+  --cw-raised: #162236;
+  --cw-border: #223149;
+  --cw-input-border: #2B3B55;
+  --cw-text: #E8EEF8;
+  --cw-secondary: #A7B5CA;
+  --cw-muted: #8291A8;
+  --cw-accent: #6EA8FE;
+  --cw-on-accent: #081321;
   --cw-success: #5FD39A;
   --cw-warning: #F0BE69;
   --cw-error: #FF858A;
-  --cw-info: #85BDF2;
+  --cw-info: #79B8FF;
   --cw-ui: Inter, "Segoe UI", ui-sans-serif, system-ui, sans-serif;
   --cw-mono: "JetBrains Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
 }
@@ -75,7 +75,7 @@ code, pre, kbd, samp {
 }
 [data-testid="stSidebarNav"] a[aria-current="page"] {
   color: var(--cw-accent);
-  background: rgba(125, 211, 192, .10);
+  background: rgba(110, 168, 254, .10);
   font-weight: 650;
 }
 
@@ -216,8 +216,8 @@ button, [role="button"] {
 }
 [data-testid="stButton"] button[kind="primary"]:hover,
 [data-testid="stFormSubmitButton"] button[kind="primary"]:hover {
-  background: #91E2D0;
-  border-color: #91E2D0;
+  background: #8AB8FF;
+  border-color: #8AB8FF;
 }
 .st-key-start-new-chat button {
   background: var(--cw-accent) !important;
@@ -226,7 +226,7 @@ button, [role="button"] {
   font-weight: 750 !important;
 }
 .st-key-start-new-chat button:hover {
-  background: #91E2D0 !important;
+  background: #8AB8FF !important;
 }
 .st-key-main_repository [data-baseweb="select"] > div {
   background: var(--cw-raised);
@@ -265,7 +265,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   padding: .45rem .65rem;
 }
 [data-testid="stRadio"] label:has(input:checked) {
-  background: rgba(125, 211, 192, .14);
+  background: rgba(110, 168, 254, .14);
   color: var(--cw-accent);
 }
 .cw-empty-state {
@@ -380,67 +380,184 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   line-height: 1.7;
   padding: .45rem 0;
 }
+.cw-question-label, .cw-analysis-label, .cw-flow-heading, .cw-block-title {
+  color: var(--cw-muted);
+  font-size: .7rem;
+  font-weight: 650;
+  letter-spacing: .09em;
+  margin: .65rem 0 .5rem;
+  text-transform: uppercase;
+}
+.cw-question-label { text-align: right; }
 .cw-user-bubble {
   background: var(--cw-raised);
-  border: 1px solid var(--cw-border);
-  border-radius: 14px 14px 4px 14px;
+  border-radius: 14px;
   color: var(--cw-text);
   line-height: 1.6;
   margin-left: auto;
   max-width: 92%;
   overflow-wrap: anywhere;
-  padding: .75rem .95rem;
+  padding: .8rem 1rem;
   width: fit-content;
 }
+.cw-analysis-label { margin-top: 1.35rem; }
+.cw-answer-summary {
+  color: var(--cw-text);
+  font-size: 1.22rem;
+  font-weight: 520;
+  line-height: 1.5;
+  margin: .2rem 0 1rem;
+}
+.cw-flow-strip {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .42rem;
+  margin: .8rem 0 1.3rem;
+}
+.cw-flow-label, .cw-answer-footer {
+  color: var(--cw-muted);
+  font-size: .75rem;
+}
+.cw-flow-label { margin-right: .3rem; }
+.cw-flow-arrow { color: var(--cw-muted); }
+.cw-flow-heading { margin-top: 1.25rem; }
+.cw-evidence-legend {
+  color: var(--cw-muted);
+  font-size: .72rem;
+  margin: .85rem 0 .25rem;
+}
+.cw-evidence-legend span { color: var(--cw-muted); margin-right: .25rem; }
+.cw-answer-step {
+  align-items: flex-start;
+  border-radius: 12px;
+  display: grid;
+  gap: .7rem;
+  grid-template-columns: 1.6rem minmax(0, 1fr) minmax(11rem, auto);
+  margin: .25rem 0;
+  padding: .75rem .45rem;
+}
+.cw-answer-step:hover { background: rgba(255, 255, 255, .025); }
+.cw-step-number {
+  color: var(--cw-muted);
+  font-family: var(--cw-mono);
+  font-size: .82rem;
+  padding-top: .05rem;
+  text-align: center;
+}
+.cw-step-text { line-height: 1.55; }
+.cw-step-references {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem;
+  justify-content: flex-end;
+}
+.cw-no-reference { color: var(--cw-muted); font-size: .72rem; }
+.cw-inference-marker {
+  color: var(--cw-warning);
+  display: inline-block;
+  font-size: .72rem;
+  font-weight: 650;
+  margin-left: .5rem;
+}
+.cw-not-established {
+  background: rgba(255, 255, 255, .025);
+  border-radius: 12px;
+  margin: 1rem 0;
+  padding: .85rem 1rem;
+}
+.cw-not-established { border: 1px solid var(--cw-border); }
+.cw-not-established .cw-block-title { margin-top: 0; }
+.cw-not-established ul { margin: 0; padding-left: 1.2rem; }
+.cw-not-established li { margin: .25rem 0; }
+.cw-answer-footer {
+  border-top: 1px solid var(--cw-border);
+  line-height: 1.6;
+  margin: 1.2rem 0 .8rem;
+  padding-top: .75rem;
+}
+.cw-answer-footer code {
+  background: transparent !important;
+  border: 0 !important;
+  color: var(--cw-text) !important;
+  padding: 0 !important;
+}
 [data-testid="stChatMessage"] code {
-  background: rgba(125, 211, 192, .10);
-  border: 1px solid rgba(125, 211, 192, .14);
+  background: rgba(110, 168, 254, .10);
+  border: 1px solid rgba(110, 168, 254, .14);
   border-radius: 5px;
-  color: #A5E8D9;
+  color: #AFCFFF;
   padding: .08rem .28rem;
 }
-.cw-claim-badge {
-  border: 1px solid currentColor;
-  border-radius: 999px;
-  display: inline-block;
-  font-size: .66rem;
-  font-weight: 700;
-  line-height: 1.5;
-  margin: 0 .35rem .15rem 0;
-  padding: .08rem .48rem;
-  vertical-align: .08em;
-}
-.cw-claim-verified { color: var(--cw-success); background: rgba(95, 211, 154, .08); }
-.cw-claim-assumption { color: var(--cw-warning); background: rgba(240, 190, 105, .08); }
-[data-testid="stMarkdownContainer"] a[href^="https://github.com"] {
+.cw-source-ref {
   background: var(--cw-raised);
-  border: 1px solid var(--cw-border);
   border-radius: 999px;
-  color: var(--cw-accent) !important;
+  color: var(--cw-secondary);
   display: inline-block;
-  font-size: .72rem;
-  margin: .12rem .08rem;
-  padding: .15rem .52rem;
+  font-family: var(--cw-mono);
+  font-size: .69rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  padding: .18rem .45rem;
   text-decoration: none !important;
 }
-[data-testid="stMarkdownContainer"] a[href^="https://github.com"]:hover {
-  border-color: var(--cw-accent);
+.cw-source-ref[href] { color: var(--cw-accent); }
+.cw-source-ref[href]:hover { color: var(--cw-text); }
+.cw-repositories-heading {
+  align-items: center;
+  color: var(--cw-text);
+  display: flex;
+  font-size: .8rem;
+  font-weight: 650;
+  gap: .55rem;
+  margin: 1.3rem 0 .7rem;
 }
-[data-testid="stMarkdownContainer"] span[title] {
+.cw-repository-count {
+  align-items: center;
   background: var(--cw-raised);
   border: 1px solid var(--cw-border);
   border-radius: 999px;
-  color: var(--cw-accent);
-  display: inline-block;
-  font-size: .72rem;
-  margin: .12rem .08rem;
-  padding: .15rem .52rem;
+  color: var(--cw-secondary);
+  display: inline-flex;
+  font-size: .7rem;
+  height: 1.4rem;
+  justify-content: center;
+  min-width: 1.4rem;
+  padding: 0 .35rem;
+}
+.cw-repository-name { color: var(--cw-text); font-weight: 650; }
+.cw-repository-details {
+  color: var(--cw-muted);
+  font-family: var(--cw-mono);
+  font-size: .7rem;
+  line-height: 1.5;
+  margin-top: .2rem;
+}
+[class*="st-key-remove-repository-"] button {
+  border-color: transparent !important;
+  border-radius: 9px !important;
+  color: var(--cw-muted) !important;
+  font-size: 1.35rem !important;
+  line-height: 1 !important;
+  min-height: 40px !important;
+  min-width: 40px !important;
+  padding: 0 !important;
+}
+[class*="st-key-remove-repository-"] button:hover {
+  background: rgba(255, 133, 138, .10) !important;
+  color: var(--cw-error) !important;
+}
+[class*="st-key-repository-card-"] {
+  animation: cw-repository-enter .18s ease-out both;
+}
+@keyframes cw-repository-enter {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 [data-testid="stExpander"] [data-testid="stMarkdownContainer"] a {
   overflow-wrap: anywhere;
 }
-
-.cw-claim-badge + code, code {
+code {
   overflow-wrap: anywhere;
 }
 pre {
@@ -464,6 +581,13 @@ pre {
   }
   .cw-repo-card-header {
     flex-wrap: wrap;
+  }
+  .cw-answer-step {
+    grid-template-columns: 1.5rem minmax(0, 1fr);
+  }
+  .cw-step-references {
+    grid-column: 2;
+    justify-content: flex-start;
   }
 }
 </style>
