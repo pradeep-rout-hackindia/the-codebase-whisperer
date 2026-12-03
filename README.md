@@ -1,6 +1,6 @@
-# Codebase Whisperer
+﻿# Codebase Whisperer
 
-A repository-aware AI agent that helps new developers understand a codebase and start contributing to it. It answers questions with file and line citations, creates onboarding guides, and drafts GitHub issues and pull requests that run only after human approval.
+A repository-aware AI agent that helps new developers understand a codebase and start contributing to it. It answers questions with file and line citations, creates onboarding guides, and prepares GitHub issue and pull-request drafts for local review and export.
 
 Built for HackIndia, topic: *The Codebase Whisperer*.
 
@@ -12,11 +12,11 @@ Built for HackIndia, topic: *The Codebase Whisperer*.
 - **Safe index updates:** a failed or interrupted update leaves the last saved index usable.
 - **Hybrid search:** embeddings and BM25 keyword search, combined with reciprocal rank fusion. It also follows function calls within a Python file.
 - **Cited answers:** the model must quote its source. The code checks the quote and takes line numbers from the file.
-- **Verified or assumption:** claims without a matching quote are labelled as assumptions. The agent reports what it could not determine.
+- **Quote found or inference:** a matching quote confirms that text occurs at the cited lines; it does not by itself prove the claim. Claims without a matching quote are marked as inferences or reported as not established.
 - **History:** recent commits, issues and pull requests are searchable.
 - **Sync:** updates indexed repositories, embeds only changed chunks and summarises new commits.
 - **Onboarding guides:** tailored to experience and goal, with key modules and open issues.
-- **GitHub actions through MCP:** new issues and draft pull requests, with explicit approval.
+- **GitHub action drafts:** prepare issue and pull-request drafts for review and export. The app does not submit them or change repositories.
 - **Multiple repositories and answer languages:** English, Hindi, Tamil, Telugu and Bengali can be selected.
 - **Bring your own repository:** connect a local project folder or a public/private GitHub repository from the sidebar. Each source gets its own index.
 - **Local folder safety:** local access is disabled unless explicitly enabled. When enabled, paths are read only by the machine running Streamlit; a hosted app cannot access a visitor's computer.
@@ -37,9 +37,7 @@ flowchart TD
     M --> C[Code checks each quote]
     C --> A[Answer with citations]
     S --> D[Draft issue or pull request]
-    D --> P{Human approves?}
-    P -- Yes --> G[GitHub MCP server]
-    P -- No --> N[Nothing is sent]
+    D --> E[Export plan for review]
 ```
 
 ## Setup
@@ -71,8 +69,8 @@ Create a `.env` file in the project folder. **Never commit it.**
 | Setting | Needed for | Description |
 |---|---|---|
 | `OPENAI_API_KEY` | Everything that uses AI | Your OpenAI API key |
-| `GITHUB_TARGET_REPO` | GitHub actions | `owner/repository` that may be changed, such as your fork |
-| `GITHUB_MCP_TOKEN` | Optional | Fine-grained GitHub token for non-interactive actions; the Actions page prompts for one when needed |
+| `GITHUB_TARGET_REPO` | GitHub action drafts | `owner/repository` to include in an exported plan; the app does not change it |
+| `GITHUB_MCP_TOKEN` | Optional | Used only by the read-only MCP connection diagnostic |
 | `GITHUB_TOKEN` | Optional | Raises the rate limit when fetching issues |
 | `ANSWER_MODEL` | Optional | Default: `gpt-6.1-terra` |
 | `SUMMARY_MODEL` | Optional | Default: `gpt-6-luna` |
@@ -85,7 +83,7 @@ On Windows PowerShell, you can set the gate for a single run without editing `.e
 
 ```powershell
 $env:CODEBASE_WHISPERER_ALLOW_LOCAL_FOLDER_TOGGLE = "1"
-python -m streamlit run app.py
+python -m streamlit run Chat.py
 ```
 
 Run this from the project folder. If Streamlit is already running, stop it with `Ctrl+C` and start it again after setting the variable.
@@ -110,7 +108,7 @@ Repeat with another URL to add more repositories.
 ### 2. Start the web app
 
 ```bash
-python -m streamlit run app.py --server.address localhost
+python -m streamlit run Chat.py --server.address localhost
 ```
 
 Open **Connect a repository** in the sidebar, then choose **Local Folder** to index a readable project directory on the machine running Streamlit or **GitHub Repository** to connect a repository URL. Git uses credentials already configured on that machine for private repositories. Local folder indexes can be refreshed in the app; the command-line `python sync.py` continues to require `CODEBASE_WHISPERER_DISABLE_LOCAL_FOLDERS=0`. Their source paths are stored locally for syncing and are not printed in sync output.
@@ -127,11 +125,13 @@ Open **Connect a repository**, choose **GitHub Repository**, and enter a URL suc
 
 The sidebar's gear-marked **Repository settings** menu shows indexed file and code-chunk counts, detected Python/Java code, the last successful index time, answer language and a refresh button. **Recent chats** appears in its own sidebar section. Select a chat to restore its full transcript; each chat can contain multiple questions and answers. Chats are isolated by repository and can be cleared there. The app checks local source modification times/deletions and changes in an existing GitHub checkout. It does not poll GitHub for upstream changes on every page interaction; use **Refresh index** to pull and index the latest repository state. Refresh failures leave the previous good index available and show a failed status.
 
-Suggested questions appear in a compact expandable menu near the chat input. They are selected using simple repository-content hints and submitted through the normal question-answer workflow. Open an answer's **Answer options** menu to download its existing response without another model call, including verified claims, unsupported claims labelled as assumptions/inferences, citations, and information not determined.
+Open the **Repositories** page from the sidebar to manage saved indexes. Each row has an Ã— action and a confirmation dialog; removing an entry deletes only the app's saved index. It leaves local folders, Git checkouts, and remote GitHub repositories untouched.
+
+Suggested questions appear in a compact expandable menu near the chat input. They are selected using simple repository-content hints and submitted through the normal question-answer workflow. Answers show a summary, ordered cited steps, a flow described in the answer, and retrieved sources in a collapsed **Evidence** panel. Open an answer's **Answer options** menu to download its existing response without another model call, including quote-found claims, inferences, citations, and information not established.
 
 **New chat** is the first sidebar action. It starts a separate chat while preserving prior chat transcripts under **Recent chats**. Chats use Streamlit session state, so they are available only for the current app session and are not retained after that session ends.
 
-Answer citations appear as short **Source** links. Hover over a link to see its full GitHub URL; local source references show their path and line range on hover.
+Answer citations show their file path and line range. GitHub references open the cited lines; local references show their path directly.
 
 ### Hosted deployment
 
@@ -139,9 +139,10 @@ The app does not infer whether it is hosted. Local-folder access is disabled whe
 
 | Page | What you can do |
 |---|---|
-| **app** | Connect/switch repositories, ask questions and open the cited lines |
+| **Chat** | Connect/switch repositories, ask questions and open the cited lines |
 | **Onboarding** | Create and download a personalised guide for an indexed repository |
-| **Actions** | Draft, review, approve and run a GitHub action for a GitHub-backed index |
+| **Repositories** | Review and remove saved repository indexes |
+| **Actions** | Draft, review and export a plan without submitting it to GitHub |
 
 ### Short demo workflow
 
@@ -165,24 +166,17 @@ python answer.py pallets__click "How does Click parse command-line options?"
 python onboard.py pallets__click
 ```
 
-## GitHub actions and safety
+## GitHub action drafts and safety
 
-Create a fine-grained token limited to the target repository, with **Contents**, **Issues** and **Pull requests** set to *Read and write*. Enable Issues on the repository, then check the connection:
+The Actions page prepares drafts and downloadable plan JSON. It does not call GitHub write tools, create issues or branches, open pull requests, or modify repository files. The app's repository removal control only deletes its own saved index; local folders, Git checkouts and remotes are left untouched.
+
+The optional connection diagnostic reads the available MCP tool list and does not write to GitHub:
 
 ```bash
 python actions.py --check
 ```
 
-When an approved GitHub action is ready to run, the Actions page asks for a password-masked GitHub API token if `GITHUB_MCP_TOKEN` is not configured. The entered token is used for that request and is not written to the action log. The non-interactive `python actions.py --check` command still needs `GITHUB_MCP_TOKEN` in the environment. For pull requests, the target should be a fork of the indexed repository.
-
-| Protection | Behaviour |
-|---|---|
-| The model only drafts | It cannot call GitHub tools or choose the repository |
-| Human approval | Approval is tied to the exact tool calls; editing clears it |
-| Limited actions | New issues, new `whisperer/` branches and draft pull requests |
-| One target | Writes go only to `GITHUB_TARGET_REPO` |
-| Workflow files | Changes under `.github/` are blocked |
-| Audit log | Tool results are written to `actions_log.jsonl` on your computer |
+`GITHUB_MCP_TOKEN` is only needed if you manually run the diagnostic command; it is not requested by the app.
 
 ## Tests
 
@@ -190,7 +184,7 @@ When an approved GitHub action is ready to run, the Actions page asks for a pass
 python -m unittest discover -s tests -t .
 ```
 
-The tests cover the parsers, redaction, index saving, quote checking, action approval, repository connection and UI helpers. They use stand-ins for OpenAI and GitHub, so they need no keys and cost nothing.
+The tests cover the parsers, redaction, index saving, quote checking, action plan validation, repository connection and UI helpers. They use stand-ins for OpenAI and GitHub, so they need no keys and cost nothing.
 
 ## Accuracy
 
@@ -284,7 +278,7 @@ python tune.py pallets__click
 | `onboard.py` | Onboarding guides |
 | `actions.py` | MCP actions and approval checks |
 | `sync.py` | Repository sync and change summaries |
-| `app.py`, `pages/` | Web interface |
+| `Chat.py`, `pages/` | Chat and other web pages |
 | `evaluate.py`, `tune.py` | Accuracy tests and ranking comparison |
 | `tests/` | Automated tests |
 

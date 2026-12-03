@@ -1,6 +1,5 @@
-"""Draft, review, approve and run GitHub actions."""
+"""Create, review, and export GitHub action drafts without executing them."""
 import json
-import os
 from pathlib import Path
 
 import streamlit as st
@@ -10,19 +9,18 @@ import actions
 from ui_theme import apply_theme
 
 load_dotenv()
-st.set_page_config(page_title="GitHub actions")
+st.set_page_config(page_title="GitHub action drafts")
 apply_theme()
-st.title("GitHub actions")
+st.title("GitHub action drafts")
 
 try:
     target = actions.target_repo()
 except ValueError as error:
     st.warning(str(error))
     st.stop()
-st.info(f"Changes go only to **{target['owner']}/{target['repo']}**, and only after you approve.")
-if not os.getenv("GITHUB_MCP_TOKEN"):
-    st.caption(
-        "A password-masked GitHub token is requested only when you run an approved action.")
+st.info(
+    "This page creates and exports drafts only. It does not write to GitHub or "
+    "change any repository files.")
 
 repos = []
 for meta_file in sorted(Path("data").glob("*/meta.json")):
@@ -49,11 +47,6 @@ if st.button("Create draft", disabled=not request.strip()):
     except Exception as error:
         st.error(str(error))
 
-if message := st.session_state.pop("done", None):
-    st.success("Completed.")
-    for output in message:
-        st.code(f"{output['tool']}: {output['result']}", wrap_lines=True)
-
 if draft := st.session_state.get("draft"):
     number = st.session_state.number
     st.subheader(f"Review the {draft['kind']} draft")
@@ -64,41 +57,12 @@ if draft := st.session_state.get("draft"):
         st.caption(f"Change to {draft['path']} (not tested by this tool)")
         st.code(actions.diff(draft), language="diff")
     plan = actions.make_plan(edited)
-    with st.expander("Exact MCP tool calls"):
+    with st.expander("GitHub plan preview (not executed)"):
         st.json(plan)
-    # The key includes the fingerprint, so any edit clears the approval.
-    code = actions.fingerprint(plan)
-    approved = st.checkbox("I have reviewed this and approve it", key=f"ok{code}")
-    left, right = st.columns(2)
-    token = None
-    configured_token = bool(os.getenv("GITHUB_MCP_TOKEN"))
-    if not configured_token:
-        with left.form(f"run-github-action-{number}", clear_on_submit=True):
-            token = st.text_input(
-                "GitHub API token",
-                type="password",
-                help=("Used only to run this approved action. It is not saved. "
-                      "Use a fine-grained token for the configured target repository."),
-            )
-            run_clicked = st.form_submit_button(
-                "Run on GitHub", type="primary", disabled=not approved)
-    else:
-        run_clicked = left.button(
-            "Run on GitHub", type="primary", disabled=not approved)
-    if run_clicked:
-        token = token.strip() if token else None
-        if not configured_token and not token:
-            st.error("Enter a GitHub API token to run this approved action.")
-        else:
-            del st.session_state.draft  # a draft can only be submitted once
-            try:
-                with st.spinner("Calling GitHub..."):
-                    st.session_state.done = actions.execute(
-                        plan, code, token=token)
-            except Exception as error:
-                st.error(str(error))
-            else:
-                st.rerun()
-    if right.button("Reject"):
+    st.download_button(
+        "Download plan JSON", json.dumps(plan, indent=2),
+        file_name=f"{draft['kind'].replace(' ', '-')}-plan.json",
+        mime="application/json")
+    if st.button("Discard draft"):
         del st.session_state.draft
         st.rerun()

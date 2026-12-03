@@ -1,9 +1,9 @@
-"""Web chat.  Run with:  streamlit run app.py"""
+"""Repository chat. Run with: python -m streamlit run Chat.py"""
 import json
 import time
 from datetime import datetime
 from html import escape
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import streamlit as st
 from dotenv import load_dotenv
@@ -38,6 +38,32 @@ from ui_theme import apply_theme
 load_dotenv()
 st.set_page_config(page_title="Codebase Whisperer")
 apply_theme()
+
+
+def choose_local_folder():
+    """Open a native folder picker on the machine running Streamlit."""
+    root = None
+    try:
+        import tkinter as tk
+        from tkinter import filedialog
+
+        root = tk.Tk()
+        root.withdraw()
+        root.attributes("-topmost", True)
+        selected = filedialog.askdirectory(title="Choose a project folder")
+        if selected:
+            st.session_state["local_folder_path"] = selected
+    except ImportError:
+        st.session_state["local_folder_picker_error"] = (
+            "The folder dialog is unavailable in this environment. Enter the "
+            "project directory path instead.")
+    except tk.TclError:
+        st.session_state["local_folder_picker_error"] = (
+            "The folder dialog is unavailable in this environment. Enter the "
+            "project directory path instead.")
+    finally:
+        if root is not None:
+            root.destroy()
 
 chat_sessions = st.session_state.setdefault("chat_sessions", {})
 active_chat_ids = st.session_state.setdefault("active_chat_ids", {})
@@ -119,9 +145,21 @@ with st.sidebar.expander(
                     'computer files.</div>',
                     unsafe_allow_html=True)
         else:
-            with st.form("connect_local_folder"):
-                local_path = st.text_input("Project directory path")
-                local_submitted = st.form_submit_button("Connect and index")
+            path_column, browse_column = st.columns([5, 1], vertical_alignment="bottom")
+            with path_column:
+                local_path = st.text_input(
+                    "Project directory path", key="local_folder_path",
+                    placeholder="Choose a folder or enter its path")
+            with browse_column:
+                st.button(
+                    "Browse", key="browse_local_folder", width="stretch",
+                    icon=":material/folder_open:", on_click=choose_local_folder)
+            picker_error = st.session_state.pop("local_folder_picker_error", None)
+            if picker_error:
+                st.caption(picker_error)
+            local_submitted = st.button(
+                "Connect and index", key="connect_local_folder",
+                icon=":material/add_link:")
             if local_submitted:
                 repo_id = None
                 status = None
@@ -349,34 +387,109 @@ else:
     st.sidebar.caption("Connect a repository to start chatting.")
 
 
-def show(reply):
+def show_question(question):
+    st.markdown(
+        '<div class="cw-question-label">Question</div>'
+        f'<div class="cw-user-bubble">{escape(str(question))}</div>',
+        unsafe_allow_html=True)
+
+
+def show(reply, meta):
     if not reply["found"]:
         st.info("I couldn't find this in the repository.")
-    for claim in reply["claims"]:
-        verified = claim["verified"]
-        badge = "Verified" if verified else "Assumption"
-        badge_class = "cw-claim-verified" if verified else "cw-claim-assumption"
-        claim_text = escape(str(claim["text"]))
+    claims = reply.get("claims", [])
+    st.markdown('<div class="cw-analysis-label">Analysis</div>',
+                unsafe_allow_html=True)
+    summary = reply.get("summary") or next(
+        (claim["text"] for claim in claims
+         if claim.get("status") == "quote_found" or claim.get("verified")),
+        "No answer was established from the retrieved code.")
+    st.markdown(f'<div class="cw-answer-summary">{escape(str(summary))}</div>',
+                unsafe_allow_html=True)
+
+    flow = []
+    seen_paths = set()
+    for claim in claims:
+        for citation in claim.get("citations", []):
+            label = str(citation.get("label", "Source"))
+            source_path = label.rsplit(":", 1)[0] if ":" in label else label
+            if source_path not in seen_paths:
+                seen_paths.add(source_path)
+                flow.append((PurePosixPath(source_path).stem,
+                             citation.get("link", "")))
+    if flow:
+        chips = '<span class="cw-flow-label">Flow described in the answer</span>'
+        for index, (name, link) in enumerate(flow):
+            if index:
+                chips += '<span class="cw-flow-arrow">&rarr;</span>'
+            chips += source_reference(name, link)
+        st.markdown(f'<div class="cw-flow-strip">{chips}</div>',
+                    unsafe_allow_html=True)
+
+    if any(claim.get("status") == "quote_found" or
+           ("status" not in claim and claim.get("verified")) for claim in claims):
+        st.markdown('<div class="cw-evidence-legend"><span>&#10003;</span> Quote found</div>',
+                    unsafe_allow_html=True)
+    if claims:
+        st.markdown('<div class="cw-flow-heading">Execution flow</div>',
+                    unsafe_allow_html=True)
+    unknown = []
+    for index, claim in enumerate(claims, 1):
+        status = claim.get("status")
+        if status is None:  # Chats saved before claim statuses were introduced.
+            status = "quote_found" if claim.get("verified") else "inference"
+        if status == "unknown":
+            unknown.append(str(claim.get("text", "")))
+            continue
+        citations = claim.get("citations", [])
+        references = "".join(
+            source_reference(c.get("label", "Source"), c.get("link", ""))
+            for c in citations)
+        marker = ('<span class="cw-inference-marker">Inferred from code</span>'
+                  if status == "inference" else "")
+        reference_cell = (f'<div class="cw-step-references">{references}</div>'
+                          if references else
+                          '<div class="cw-step-references cw-no-reference">No quote</div>')
         st.markdown(
-            f'<span class="cw-claim-badge {badge_class}">{badge}</span> '
-            f'{claim_text}',
+            '<div class="cw-answer-step">'
+            f'<div class="cw-step-number">{index}</div>'
+            f'<div class="cw-step-text">{escape(str(claim.get("text", "")))}'
+            f'{marker}</div>{reference_cell}</div>',
             unsafe_allow_html=True)
-        references = " · ".join(
-            source_reference(c["label"], c["link"], index)
-            for index, c in enumerate(claim["citations"], 1))
-        if references:
-            st.markdown(references, unsafe_allow_html=True)
-    if reply["missing"]:
-        st.caption(f"Not determined: {escape(str(reply['missing']))}")
-    with st.expander("Sources"):
-        for index, source in enumerate(reply["sources"], 1):
+
+    if unknown or reply.get("missing"):
+        missing_items = [*unknown]
+        if reply.get("missing"):
+            missing_items.append(str(reply["missing"]))
+        st.markdown(
+            '<div class="cw-not-established"><div class="cw-block-title">'
+            'Not established</div><ul>'
+            + "".join(f"<li>{escape(item)}</li>" for item in missing_items)
+            + "</ul></div>", unsafe_allow_html=True)
+
+    source_files = {
+        source.get("path") for source in reply.get("sources", [])
+        if source.get("path") and source.get("kind") not in
+        {"commit", "issue", "pull request"}
+    }
+    revision_kind = "snapshot" if meta.get("source_type") == "local" else "commit"
+    revision = str(meta.get("commit", ""))[:7] or "unknown"
+    st.markdown(
+        '<div class="cw-answer-footer">'
+        f'Based on {len(source_files)} files at {revision_kind} '
+        f'<code>{escape(revision)}</code>. Static reading only; no code was '
+        'executed for this answer.</div>', unsafe_allow_html=True)
+
+    sources = reply.get("sources", [])
+    with st.expander(f"Evidence ({len(sources)} retrieved sources)"):
+        for index, source in enumerate(sources, 1):
             label = source["path"]
             if "url" not in source:
                 label += f":{source['start']}-{source['end']}"
-            reference = source_reference(
-                label, source.get("link", ""), index)
+            reference = source_reference(label, source.get("link", ""))
             symbol = escape(str(source.get("symbol", "")))
-            st.markdown(f"{reference} · {symbol}", unsafe_allow_html=True)
+            st.markdown(f"{index}. {reference} &middot; {symbol}",
+                        unsafe_allow_html=True)
 
 
 def answer_actions(question, reply, file_name, key):
@@ -417,17 +530,13 @@ if repo:
             f'<div class="cw-chat-heading">{escape(active_chat["title"])}</div>',
             unsafe_allow_html=True)
         for history_index, (question, reply) in enumerate(active_history):
-            with st.chat_message("user", avatar=":material/person:"):
-                st.markdown(
-                    f'<div class="cw-user-bubble">{escape(question)}</div>',
-                    unsafe_allow_html=True)
-            with st.chat_message("assistant", avatar=":material/code_blocks:"):
-                show(reply)
-                chat_id = active_chat["id"] if active_chat else "none"
-                answer_actions(
-                    question, reply,
-                    f"answer-{repo}-{chat_id}-{history_index + 1}.md",
-                    f"answer-options-{repo}-{chat_id}-{history_index}")
+            show_question(question)
+            show(reply, meta)
+            chat_id = active_chat["id"] if active_chat else "none"
+            answer_actions(
+                question, reply,
+                f"answer-{repo}-{chat_id}-{history_index + 1}.md",
+                f"answer-options-{repo}-{chat_id}-{history_index}")
         with st.expander("Suggested questions", expanded=False):
             suggested_question = suggestion_grid(suggestions, repo)
 
@@ -441,25 +550,21 @@ if repo:
     question = st.chat_input("Ask about this codebase")
     question = question or suggested_question
     if question:
-        with st.chat_message("user", avatar=":material/person:"):
-            st.markdown(
-                f'<div class="cw-user-bubble">{escape(question)}</div>',
-                unsafe_allow_html=True)
-        with st.chat_message("assistant", avatar=":material/code_blocks:"):
-            try:
-                with st.spinner("Reading the code..."):
-                    reply = ask(repo, question, language)
-            except Exception as error:
-                st.error(f"Request failed: {error}")
-            else:
-                if active_chat is None:
-                    active_chat = create_chat()
-                    repo_chats.append(active_chat)
-                    active_chat_ids[repo] = active_chat["id"]
-                add_chat_message(active_chat, question, reply)
-                repo_chats.remove(active_chat)
+        show_question(question)
+        try:
+            with st.spinner("Reading the code..."):
+                reply = ask(repo, question, language)
+        except Exception as error:
+            st.error(f"Request failed: {error}")
+        else:
+            if active_chat is None:
+                active_chat = create_chat()
                 repo_chats.append(active_chat)
-                st.rerun()
+                active_chat_ids[repo] = active_chat["id"]
+            add_chat_message(active_chat, question, reply)
+            repo_chats.remove(active_chat)
+            repo_chats.append(active_chat)
+            st.rerun()
 else:
     st.markdown(
         '<section class="cw-empty-state">'

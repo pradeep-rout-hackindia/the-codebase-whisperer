@@ -1,8 +1,8 @@
-"""Draft GitHub issues and pull requests, and run them through MCP after human approval.
+"""Draft GitHub issues and pull requests for local review.
 
-  python actions.py --check     # test the connection (changes nothing)
+  python actions.py --check     # inspect the optional read-only MCP connection
 
-The model only writes drafts. It cannot call GitHub tools or choose the repository.
+Draft creation and plan preview do not write to GitHub or edit source folders.
 """
 import argparse
 import asyncio
@@ -181,28 +181,16 @@ def log(entry):
 
 
 async def run_plan(plan, server, token=None):
-    outputs, failure = [], None
-    async with server or connect(token=token) as mcp:
-        for step in plan:
-            result = await mcp.call_tool(step["tool"], step["args"])
-            text = result_text(result)
-            log({"tool": step["tool"], "ok": not result.is_error, "result": text[:500]})
-            if result.is_error:
-                done = ", ".join(o["tool"] for o in outputs) or "none"
-                failure = f"{step['tool']} failed: {text}\nCompleted steps: {done}"
-                break
-            outputs.append({"tool": step["tool"], "result": text})
-    if failure:  # raised outside the connection, so the message stays readable
-        raise RuntimeError(failure)
-    return outputs
+    raise PermissionError(
+        "External GitHub writes are disabled. This app can create and export "
+        "drafts, but it cannot run them against a repository.")
 
 
 def execute(plan, approval, server=None, token=None):
-    """Runs only if 'approval' matches this exact plan."""
-    if approval != fingerprint(plan):
-        raise PermissionError("Not approved, or changed after approval.")
-    validate(plan)
-    return asyncio.run(run_plan(plan, server, token=token))
+    """Block external writes; action plans are preview and export only."""
+    raise PermissionError(
+        "External GitHub writes are disabled. This app can create and export "
+        "drafts, but it cannot run them against a repository.")
 
 
 async def check_connection(server=None, token=None):
